@@ -416,7 +416,7 @@ stage.onpointerdown = e => {
   if (S.tool === 'note') { op = { k: 'note', id: p.id }; return }
   const h = e.target.dataset.h; if (h) { const L = [...S.sel].map(i => S.items.get(i)), b = bounds(L); op = { k: 'size', id: p.id, h, b, old: snapOld() }; S.sel.forEach(i => S.hold.add(i)); return }
   const el = e.target.closest('.it');
-  if (el) { const id = el.dataset.id, was = S.sel.has(id), add = e.shiftKey || e.ctrlKey || e.metaKey; if (!was && !add) S.sel.clear(); if (add && was) S.sel.delete(id); else S.sel.add(id); selUI(); op = { k: 'move', id: p.id, it: id, was, add, act: e.target.closest('[data-act]'), ex: e.clientX, sx: p.x, sy: p.y, w, old: snapOld(), cy: e.clientY }; return }
+  if (el) { const id = el.dataset.id, was = S.sel.has(id), one = was && S.sel.size === 1, add = e.shiftKey || e.ctrlKey || e.metaKey; if (!was && !add) S.sel.clear(); if (add && was) S.sel.delete(id); else S.sel.add(id); selUI(); op = { k: 'move', id: p.id, it: id, was, one, add, act: e.target.closest('[data-act]'), ex: e.clientX, sx: p.x, sy: p.y, w, old: snapOld(), cy: e.clientY }; return }
   if (p.type === 'touch') op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, tap: 1 }; else { if (!e.shiftKey) { S.sel.clear(); selUI() } op = { k: 'marq', id: p.id, w, keep: [...S.sel] } }
 };
 stage.onpointermove = e => {
@@ -454,6 +454,7 @@ stage.onpointerup = stage.onpointercancel = e => {
     const it = S.items.get(o.it); if (!it) return; if (!o.add && o.was) { S.sel = new Set([o.it]); selUI() }
     const a = o.act?.dataset.act; if (a === 'play') return toggleAudio(o.it); if (a === 'retry') return retry(o.it);
     if (a === 'seek') { const r = o.act.getBoundingClientRect(); return seekAudio(o.it, (o.ex - r.left) / r.width) }
+    if (o.one && !o.add && p.type !== 'mouse' && (it.type === 'image' || it.type === 'video')) { lastTap = {}; return openViewer(o.it) } // пальцем: перший дотик вибирає, другий відкриває
     if (lastTap.id === o.it && Date.now() - lastTap.t < 380) { lastTap = {}; if (it.type === 'image' || it.type === 'video') openViewer(o.it); if (it.type === 'note' && !S.ro) editNote(o.it); if (it.type === 'audio') toggleAudio(o.it) } else lastTap = { id: o.it, t: Date.now() }; return;
   }
   if (o.k === 'move') { const b = overBoard(e); $$('.drop').forEach(x => x.classList.remove('drop')); if (b) { o.old.forEach(([i, f]) => Object.assign(S.items.get(i) || {}, f)); return moveTo(o.old.map(x => x[0]), b.dataset.n) } }
@@ -615,7 +616,7 @@ addEventListener('resize', () => { if (!$('#viewer').hidden) slides.scrollLeft =
 let seeking = false;
 function ctl() { const v = vid(); if (!v) return; const p = $('#vPlay'), s = v.paused ? 'play' : 'pause'; if (p.dataset.s !== s) { p.dataset.s = s; p.innerHTML = ic(s) } $('#vMute').innerHTML = ic(v.muted ? 'mute' : 'sound'); if (!seeking) $('#vSeek').value = v.duration ? v.currentTime / v.duration * 1000 : 0; $('#vTime').textContent = `${mmss(v.currentTime)} / ${mmss(v.duration)}`; $('#vRate').textContent = V.rate + '×' }
 const vToggle = () => { const v = vid(); v && (v.paused ? v.play().catch(() => { }) : v.pause()) }, vStep = d => { const v = vid(); if (v) { v.pause(); v.currentTime = clamp(v.currentTime + d / 24, 0, v.duration || 0) } }, vMute = () => { const v = vid(); if (v) { v.muted = V.muted = !v.muted; local.set('muted', V.muted); if (!v.muted) au.pause(); ctl() } };
-function closeViewer() { $('#viewer').hidden = true; vd = vp = null; vt.clear(); vRest(); slides.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load() }); slides.textContent = ''; media() }
+function closeViewer() { $('#viewer').hidden = true; vd = vp = null; vt.clear(); vRest(); viewer.classList.remove('bare'); slides.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load() }); slides.textContent = ''; media() }
 $('#vClose').onclick = closeViewer; $('#vPrev').onclick = () => vgo(-1); $('#vNext').onclick = () => vgo(1); $('#vPlay').onclick = vToggle; $('#vB').onclick = () => vStep(-1); $('#vF').onclick = () => vStep(1); $('#vMute').onclick = vMute; $('#vSave').onclick = () => saveFile(V.L[V.i]); $('#vCopy').onclick = () => copyItems([V.L[V.i]]);
 $('#vRate').onclick = () => { const r = [1, .5, .25, 2]; V.rate = r[(r.indexOf(V.rate) + 1) % 4]; const v = vid(); if (v) v.playbackRate = V.rate; ctl() };
 $('#vSeek').oninput = e => { seeking = true; const v = vid(); if (v?.duration) v.currentTime = e.target.value / 1000 * v.duration }; $('#vSeek').onchange = () => { seeking = false };
@@ -645,7 +646,7 @@ slides.onpointercancel = e => { vt.delete(e.pointerId); const mv = vd?.down || v
 slides.onpointerup = e => {
   vt.delete(e.pointerId); if (vp) { const k = vp.k; vp = null; return k < .8 ? vFold(0) : vBack() } if (!vd || vd.id !== e.pointerId) return; const d = vd, dx = e.clientX - d.x, dy = e.clientY - d.y, base = Math.round(d.l / slides.clientWidth); vd = null;
   if (d.down) return dy > 0 && d.v > -.2 && (dy > Math.min(140, slides.clientHeight * .18) || d.v > .55 && e.timeStamp - d.t < 90) ? vFold(dy) : vBack();
-  if (Math.hypot(dx, dy) < 6) { slides.style.scrollSnapType = ''; return vToggle() } if (d.m) { const n = clamp(base + (Math.abs(dx) > 50 ? -Math.sign(dx) : 0), 0, V.L.length - 1); slides.scrollTo({ left: n * slides.clientWidth, behavior: 'smooth' }); setTimeout(() => slides.style.scrollSnapType = '', 450) }
+  if (Math.hypot(dx, dy) < 6) { slides.style.scrollSnapType = ''; if (d.m) return vToggle(); viewer.classList.toggle('bare'); return } // мишею пауза, пальцем ховаємо панелі if (d.m) { const n = clamp(base + (Math.abs(dx) > 50 ? -Math.sign(dx) : 0), 0, V.L.length - 1); slides.scrollTo({ left: n * slides.clientWidth, behavior: 'smooth' }); setTimeout(() => slides.style.scrollSnapType = '', 450) }
 };
 
 /* ============ додавання файлів ============ */
