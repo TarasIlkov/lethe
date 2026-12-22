@@ -615,14 +615,38 @@ addEventListener('resize', () => { if (!$('#viewer').hidden) slides.scrollLeft =
 let seeking = false;
 function ctl() { const v = vid(); if (!v) return; const p = $('#vPlay'), s = v.paused ? 'play' : 'pause'; if (p.dataset.s !== s) { p.dataset.s = s; p.innerHTML = ic(s) } $('#vMute').innerHTML = ic(v.muted ? 'mute' : 'sound'); if (!seeking) $('#vSeek').value = v.duration ? v.currentTime / v.duration * 1000 : 0; $('#vTime').textContent = `${mmss(v.currentTime)} / ${mmss(v.duration)}`; $('#vRate').textContent = V.rate + '×' }
 const vToggle = () => { const v = vid(); v && (v.paused ? v.play().catch(() => { }) : v.pause()) }, vStep = d => { const v = vid(); if (v) { v.pause(); v.currentTime = clamp(v.currentTime + d / 24, 0, v.duration || 0) } }, vMute = () => { const v = vid(); if (v) { v.muted = V.muted = !v.muted; local.set('muted', V.muted); if (!v.muted) au.pause(); ctl() } };
-function closeViewer() { $('#viewer').hidden = true; slides.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load() }); slides.textContent = ''; media() }
+function closeViewer() { $('#viewer').hidden = true; vd = vp = null; vt.clear(); vRest(); slides.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load() }); slides.textContent = ''; media() }
 $('#vClose').onclick = closeViewer; $('#vPrev').onclick = () => vgo(-1); $('#vNext').onclick = () => vgo(1); $('#vPlay').onclick = vToggle; $('#vB').onclick = () => vStep(-1); $('#vF').onclick = () => vStep(1); $('#vMute').onclick = vMute; $('#vSave').onclick = () => saveFile(V.L[V.i]); $('#vCopy').onclick = () => copyItems([V.L[V.i]]);
 $('#vRate').onclick = () => { const r = [1, .5, .25, 2]; V.rate = r[(r.indexOf(V.rate) + 1) % 4]; const v = vid(); if (v) v.playbackRate = V.rate; ctl() };
 $('#vSeek').oninput = e => { seeking = true; const v = vid(); if (v?.duration) v.currentTime = e.target.value / 1000 * v.duration }; $('#vSeek').onchange = () => { seeking = false };
-let vd = null; slides.onpointerdown = e => { vd = { x: e.clientX, y: e.clientY, l: slides.scrollLeft, m: e.pointerType === 'mouse' }; if (vd.m) { slides.setPointerCapture(e.pointerId); slides.style.scrollSnapType = 'none' } };
-slides.onpointermove = e => { if (vd?.m && e.buttons) slides.scrollLeft = vd.l - (e.clientX - vd.x) };
-slides.onpointercancel = () => { vd = null; slides.style.scrollSnapType = '' };
-slides.onpointerup = e => { if (!vd) return; const dx = e.clientX - vd.x, m = vd.m, base = Math.round(vd.l / slides.clientWidth); vd = null; if (Math.abs(dx) < 6) { slides.style.scrollSnapType = ''; return vToggle() } if (m) { const n = clamp(base + (Math.abs(dx) > 50 ? -Math.sign(dx) : 0), 0, V.L.length - 1); slides.scrollTo({ left: n * slides.clientWidth, behavior: 'smooth' }); setTimeout(() => slides.style.scrollSnapType = '', 450) } };
+/* жести: вбік гортає, вниз або щипком згортає кадр назад на дошку */
+let vd = null, vp = null; const vt = new Map(), viewer = $('#viewer');
+function vPose(x, y, k, dim) { slides.style.transform = `translate(${x}px,${y}px) scale(${k})`; viewer.style.setProperty('--dim', dim) }
+function vRest() { slides.style.transform = slides.style.transition = ''; viewer.classList.remove('drag', 'ease'); viewer.style.removeProperty('--dim') }
+function vBack() { viewer.classList.add('ease'); vPose(0, 0, 1, 1); const i = V.i; setTimeout(() => { if (!vd && !vp && V.i === i && !V.out) vRest() }, 260) }
+function vFold(y) { // кадр летить на своє місце на дошці, а якщо його там не видно, то просто вниз
+  if (V.out) return; V.out = true; const it = V.L[V.i], s = { w: slides.clientWidth, h: slides.clientHeight, x: slides.offsetLeft + slides.clientWidth / 2, y: slides.offsetTop + slides.clientHeight / 2 }, r = els.get(it.id)?.getBoundingClientRect(), b = stage.getBoundingClientRect(), seen = r && r.width && r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom;
+  viewer.classList.add('drag', 'ease'); if (seen) vPose(r.left + r.width / 2 - s.x, r.top + r.height / 2 - s.y, r.width / Math.min(s.w, s.h * it.w / it.h), 0); else vPose(0, Math.max(y, 0) + s.h, .7, 0);
+  setTimeout(() => { V.out = false; closeViewer() }, 240);
+}
+slides.onpointerdown = e => {
+  if (V.out) return; const touch = e.pointerType !== 'mouse'; if (touch) { vt.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (vt.size === 2) { const [a, b] = [...vt.values()]; vp = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k: 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; vd = null; viewer.classList.remove('ease'); return } if (vt.size > 2) return }
+  vd = { id: e.pointerId, x: e.clientX, y: e.clientY, l: slides.scrollLeft, m: !touch, ly: e.clientY, t: e.timeStamp, v: 0 }; if (vd.m) { slides.setPointerCapture(e.pointerId); slides.style.scrollSnapType = 'none' }
+};
+slides.onpointermove = e => {
+  if (vt.has(e.pointerId)) vt.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (vp) { if (vt.size < 2) return; const [a, b] = [...vt.values()]; vp.k = clamp(Math.hypot(a.x - b.x, a.y - b.y) / vp.d, .2, 1); viewer.classList.add('drag'); return vPose((a.x + b.x) / 2 - vp.x, (a.y + b.y) / 2 - vp.y, vp.k, clamp((vp.k - .4) / .6, 0, 1)) }
+  if (!vd || vd.id !== e.pointerId) return; if (vd.m) { if (e.buttons) slides.scrollLeft = vd.l - (e.clientX - vd.x); return }
+  const dx = e.clientX - vd.x, dy = e.clientY - vd.y; if (!vd.down) { if (dy < 10 || dy < Math.abs(dx) * 1.2) return; vd.down = true; viewer.classList.remove('ease'); viewer.classList.add('drag'); try { slides.setPointerCapture(e.pointerId) } catch { } }
+  const dt = e.timeStamp - vd.t; if (dt > 0) { vd.v = vd.v * .4 + (e.clientY - vd.ly) / dt * .6; vd.ly = e.clientY; vd.t = e.timeStamp } const f = clamp(dy / slides.clientHeight, 0, 1); vPose(dx, Math.max(dy, dy / 4), 1 - f * .5, clamp(1 - f * 1.6, 0, 1));
+};
+addEventListener('touchmove', e => { if ((vd?.down || vp) && e.cancelable) e.preventDefault() }, { passive: false });
+slides.onpointercancel = e => { vt.delete(e.pointerId); const mv = vd?.down || vp; vd = vp = null; slides.style.scrollSnapType = ''; if (mv && !V.out) vBack() };
+slides.onpointerup = e => {
+  vt.delete(e.pointerId); if (vp) { const k = vp.k; vp = null; return k < .8 ? vFold(0) : vBack() } if (!vd || vd.id !== e.pointerId) return; const d = vd, dx = e.clientX - d.x, dy = e.clientY - d.y, base = Math.round(d.l / slides.clientWidth); vd = null;
+  if (d.down) return dy > 0 && d.v > -.2 && (dy > Math.min(140, slides.clientHeight * .18) || d.v > .55 && e.timeStamp - d.t < 90) ? vFold(dy) : vBack();
+  if (Math.hypot(dx, dy) < 6) { slides.style.scrollSnapType = ''; return vToggle() } if (d.m) { const n = clamp(base + (Math.abs(dx) > 50 ? -Math.sign(dx) : 0), 0, V.L.length - 1); slides.scrollTo({ left: n * slides.clientWidth, behavior: 'smooth' }); setTimeout(() => slides.style.scrollSnapType = '', 450) }
+};
 
 /* ============ додавання файлів ============ */
 const MAX = DESK ? Infinity : 32 * 1048576, EXT = { image: /\.(png|jpe?g|jfif|gif|webp|svg|avif|heic|heif|bmp|tiff?)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi)$/i, audio: /\.(mp3|m4a|aac|wav|flac|ogg|opus|oga|aiff?)$/i };
