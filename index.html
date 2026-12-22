@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Lethe</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: data: https://www.googleapis.com https://oauth2.googleapis.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="touch-icon.png">
+<link rel="icon" href="app-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lethe">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#262628">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="web.css">
+</head>
+<body>
+<aside id="nav">
+  <header><h1><img src="app-icon.png" alt="" width="30" height="30">Lethe</h1><button id="navHide" class="ib" title="Сховати панель" data-i="panel"></button></header>
+  <input id="find" type="search" placeholder="Пошук дощок і папок" autocomplete="off">
+  <div id="tree"></div>
+  <div class="row2"><button id="newBoard" data-i="plus">Дошка</button><button id="newFolder" data-i="folderPlus">Папка</button></div>
+  <button id="fromPur" class="line" data-i="board">Імпорт із PureRef</button>
+  <div id="kinds"></div>
+  <div id="player" hidden></div>
+  <footer>
+    <button id="openTrash" class="line" data-i="trash">Кошик</button>
+    <button id="export" class="line" data-i="save">Перенести в програму</button>
+    <button id="openFolder" class="line" data-i="folder" hidden>Відкрити папку Lethe</button>
+    <button id="zipIn" class="line" data-i="move" hidden>Перенести з архіву</button>
+    <button id="again" class="line" data-i="redo" hidden>Повторити</button>
+    <button id="allow" class="line" data-i="board" hidden>Дозволити дошки з файлів</button>
+    <button id="install" class="go" data-i="desktop" hidden>Встановити як програму</button>
+    <div id="status"></div>
+  </footer>
+</aside>
+<main>
+  <div id="bar">
+    <button id="navShow" class="ib" title="Показати панель" data-i="panel"></button>
+    <button id="toGallery" class="txt">Галерея</button>
+    <div id="where"></div>
+    <div class="tools" id="tools">
+      <button class="ib" id="add" title="Додати" data-i="plus"></button>
+      <button class="ib" id="menu" title="Дії" data-i="wrench"></button>
+      <button class="ib" id="undo" title="Скасувати (Ctrl+Z)" data-i="undo"></button>
+      <button class="ib" id="redo" title="Повернути (Ctrl+Shift+Z)" data-i="redo"></button>
+      <i></i>
+      <button class="ib" data-tool="select" title="Вибір (V)" data-i="cursor"></button>
+      <button class="ib" data-tool="brush" title="Пензель (B)" data-i="brush"></button>
+      <button class="ib" data-tool="eraser" title="Гумка (E)" data-i="eraser"></button>
+      <button class="ib" data-tool="note" title="Нотатка (N)" data-i="note"></button>
+      <button id="color" title="Колір"></button>
+    </div>
+    <button class="ib" id="pin" title="Тримати вікно поверх інших" data-i="pin" hidden></button>
+    
+  </div>
+  <div id="stage" hidden>
+    <div id="world"></div>
+    <canvas id="ink"></canvas><canvas id="live"></canvas>
+    <div id="marq" hidden></div>
+    <div id="selbox" hidden><b data-h="nw"></b><b data-h="ne"></b><b data-h="sw"></b><b data-h="se"></b></div>
+    <div id="hint" hidden></div>
+    <div id="sliders" class="ui" hidden>
+      <div class="vs" id="sSize" role="slider" tabindex="0" aria-label="Розмір"><span></span></div>
+      <button id="dot" class="ib" title="Тип пензля"></button>
+      <div class="vs" id="sOp" role="slider" tabindex="0" aria-label="Прозорість"><span></span></div>
+    </div>
+    <div id="txbar" class="ui" hidden>
+      <button data-x="font" title="Шрифт"><span></span></button><i></i>
+      <button class="ib" data-x="less" title="Менший текст">−</button><button data-x="size" title="Розмір">18</button><button class="ib" data-x="more" title="Більший текст">+</button><i></i>
+      <button class="ib" data-x="bold" title="Жирний"><b>Ж</b></button><button class="ib" data-x="ital" title="Курсив"><em>К</em></button><button class="ib" data-x="align" title="Вирівнювання"></button><i></i>
+      <button data-x="color" title="Колір тексту">Текст<i></i></button><button data-x="back" title="Колір підложки">Підложка<i></i></button>
+    </div>
+    <div id="bubble" hidden></div>
+    <div id="selbar" class="ui" hidden></div>
+    <button id="zoom" class="ui" title="Показати все (F)">100%</button>
+  </div>
+  <div id="gallery"><p class="mute">Завантажую архів…</p></div>
+  <div id="dropper" hidden><span>Відпусти, і кануть вони в Лету</span></div>
+</main>
+<div id="pop" hidden></div>
+<div id="viewer" hidden>
+  <div class="vtop"><button class="ib" id="vClose" title="Закрити (Esc)" data-i="close"></button><div id="vName"></div><button class="ib" id="vCopy" title="Копіювати (Ctrl+C)" data-i="copy"></button><button class="ib" id="vSave" title="Зберегти файл" data-i="save"></button></div>
+  <div id="slides"></div>
+  <button class="nav prev" id="vPrev" title="Попереднє (←)" data-i="left"></button><button class="nav next" id="vNext" title="Наступне (→)" data-i="right"></button>
+  <div class="vctl" id="vCtl">
+    <button class="ib" id="vPlay" title="Пуск / пауза (пробіл)" data-i="pause"></button>
+    <button class="ib" id="vB" title="Кадр назад (,)" data-i="stepB"></button><button class="ib" id="vF" title="Кадр вперед (.)" data-i="stepF"></button>
+    <input id="vSeek" type="range" min="0" max="1000" value="0" aria-label="Позиція">
+    <span id="vTime">0:00</span>
+    <button id="vRate" class="txt" title="Швидкість">1×</button>
+    <button class="ib" id="vMute" title="Звук (M)" data-i="sound"></button>
+  </div>
+</div>
+<div id="modal" hidden><form><h2></h2><p></p><input id="askText" autocomplete="off"><div><button type="button" class="txt" id="askNo">Скасувати</button><button class="go" id="askYes">Готово</button></div></form></div>
+<div id="toast" role="status"></div>
+<input id="file" type="file" multiple accept="image/*,video/*,audio/*,.mp3,.m4a,.wav,.flac,.ogg,.mov,.mkv" hidden>
+<input id="zipFile" type="file" accept=".zip" hidden>
+<input id="purFile" type="file" multiple hidden>
+<script src="config.js"></script>
+<script src="gdrive.js"></script>
+<script src="shim.js"></script>
+<script src="pur.js"></script>
+<script src="boardfile.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

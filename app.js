@@ -1,0 +1,897 @@
+'use strict';
+{
+/* ============ дрібні помічники ============ */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const mmss = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
+const local = { get(k, d) { try { return JSON.parse(localStorage.getItem('refs.' + k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem('refs.' + k, JSON.stringify(v)) } catch { } } };
+const I = {
+  panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', folderPlus: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5"/>',
+  board: '<rect x="3" y="4" width="8" height="10" rx="1.5"/><rect x="13" y="4" width="8" height="6" rx="1.5"/><rect x="13" y="12" width="8" height="8" rx="1.5"/><rect x="3" y="16" width="8" height="4" rx="1.5"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', desktop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
+  wrench: '<path d="M14.5 6.5a4 4 0 0 1 5-1l-2.7 2.7 1 2 2 1 .9-.9a4.5 4.5 0 0 1-6 3.6L8 20.500a2.100 2.100 0 0 1-3.200-3L11.500 11a4.500 4.500 0 0 1 3-4.500z"/>',
+  undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/>', redo: '<path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/>',
+  cursor: '<path d="M6 3.500 18.500 11l-5.700 1.500L9.500 18z"/>', brush: '<path d="M20.500 3.500c-4 1.500-8.500 6-10.500 9l2.500 2.500c3-2 7-7 8-11.500zM9 13.500c-3 0-3.500 2.500-3.700 4-.1 1-.8 2-2.300 2.500 4 1 8 0 8.300-4"/>',
+  eraser: '<path d="m4.500 14.500 9-9a2 2 0 0 1 2.800 0l3 3a2 2 0 0 1 0 2.800L12 19H8.500l-4-4a.4.4 0 0 1 0-.5zM9 10l5.500 5.500M12 19h8"/>', note: '<path d="M5 4h14v10l-5 6H5zM14 20v-6h5M8.500 9h7M8.500 12.500h3"/>',
+  pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>', save: '<path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14"/>', left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>', play: '<path d="M7 4.500v15l12.500-7.500z"/>', stepB: '<path d="M6 5v14M18 6l-8 6 8 6z"/>', stepF: '<path d="M18 5v14M6 6l8 6-8 6z"/>',
+  sound: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', mute: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 10l4 4M20 10l-4 4"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', all: '<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/>',
+  dup: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M14 11v6M11 14h6M16 8V6.500A2.500 2.500 0 0 0 13.500 4h-7A2.500 2.500 0 0 0 4 6.500v7A2.500 2.500 0 0 0 6.500 16H8"/>',
+  al_left: '<path d="M4 6h16M4 10.500h10M4 15h16M4 19.500h10"/>', al_center: '<path d="M4 6h16M7 10.500h10M4 15h16M7 19.500h10"/>', al_right: '<path d="M4 6h16M10 10.500h10M4 15h16M10 19.500h10"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.500A2.500 2.500 0 0 0 13.500 4h-7A2.500 2.500 0 0 0 4 6.500v7A2.500 2.500 0 0 0 6.500 16H8"/>',
+  image: '<rect x="3" y="4.500" width="18" height="15" rx="2.500"/><circle cx="8.500" cy="10" r="1.500"/><path d="m4 17 5-4 3.500 3 3.500-4 5 5"/>', video: '<rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="M10 9v6l5-3z"/>', audio: '<path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/>', link: '<path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300"/>',
+  flip: '<path d="M12 3v18M9 7 3 17h6zM15 7l6 10h-6z"/>', gray: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v17a8.500 8.500 0 0 0 0-17z" fill="currentColor"/>', up: '<path d="M12 19V6M6.500 11 12 5.500l5.500 5.500"/>', down: '<path d="M12 5v13M6.500 13l5.500 5.500 5.500-5.500"/>', move: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h6M13 10.500l2.500 2.500-2.500 2.500"/>',
+  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', edit: '<path d="M4 20l1-4L16.500 4.500l3 3L8 19z"/>', caret: '<path d="m9 6 6 6-6 6"/>', check: '<path d="m5 12.500 4.500 4.500L19 7"/>', hand: '<path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11V5a1.500 1.500 0 0 1 3 0v6-4a1.500 1.500 0 0 1 3 0v7c0 4-2.500 6-5.500 6S7 18.500 5 14.500c-.8-1.700 1.500-2.500 3-.5z"/>'
+};
+const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+$$('[data-i]').forEach(b => { b.insertAdjacentHTML('afterbegin', ic(b.dataset.i)); if (b.title) b.setAttribute('aria-label', b.title) });
+let toastT;
+const toast = (t, ms = 3500) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms) };
+let askDone;
+function ask({ title, text = '', value = null, ok = 'Готово' }) {
+  const m = $('#modal'), inp = $('#askText');
+  m.querySelector('h2').textContent = title; m.querySelector('p').textContent = text; m.querySelector('p').hidden = !text;
+  inp.hidden = value === null; inp.value = value ?? ''; $('#askYes').textContent = ok; m.hidden = false;
+  value === null ? $('#askYes').focus() : (inp.focus(), inp.select());
+  return new Promise(r => askDone = v => { m.hidden = true; askDone = null; r(v) });
+}
+$('#modal form').onsubmit = e => { e.preventDefault(); askDone?.($('#askText').hidden ? true : $('#askText').value.trim()) };
+$('#askNo').onclick = () => askDone?.(null);
+$('#modal').onpointerdown = e => { if (e.target.id === 'modal') askDone?.(null) };
+function pop(btn, html, on) {
+  const p = $('#pop'); p.innerHTML = html; p.hidden = false;
+  const r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+  p.style.left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8) + 'px';
+  p.style.top = (r.bottom + h + 14 > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + 'px';
+  p.onclick = e => { const b = e.target.closest('[data-a]'); if (b) { if (!b.dataset.keep) p.hidden = true; on(b.dataset.a, b) } };
+  p.dataset.t = Date.now();
+}
+addEventListener('pointerdown', e => { if (!e.target.closest('#pop')) $('#pop').hidden = true }, true);
+const mb = (a, i, t, c = '') => `<button data-a="${esc(a)}" class="${c}">${i ? ic(i) : ''}${esc(t)}</button>`;
+
+/* DESK є лише в окремій програмі: там рефи лежать у папці на диску, а не в хмарі Claude */
+const DESK = self.DESK || null;
+
+/* ============ стан ============ */
+const S = { nodes: new Map(), items: new Map(), ink: new Map(), view: { k: 'home', id: null }, board: null, tool: 'select', sel: new Set(), hold: new Set(), cam: { x: 0, y: 0, z: 1 }, kind: '', finger: local.get('finger', true), ro: false };
+const brush = local.get('brush', { t: 'p', c: '#ff4d3d', size: 6, op: 1, esize: 40 });
+let db = null, assets = null, downloads = null, ready = false;
+const blobs = new Map();
+const src = id => blobs.get(id) || (DESK?.base || '/') + '_blob/' + encodeURIComponent(id);
+
+/* ============ хмара: черга записів ============ */
+const Q = new Map(); let busy = 0, failed = false;
+function write(path, op, data) {
+  if (!db || S.ro) return;
+  let e = Q.get(path); if (!e) Q.set(path, e = { next: null, on: false });
+  e.next = op === 'update' && e.next && e.next.op !== 'delete' ? { op: e.next.op, data: { ...e.next.data, ...data } } : { op, data };
+  pump();
+}
+function pump() {
+  for (const [path, e] of Q) { if (busy >= 4) break; if (!e.on && e.next) run(path, e) }
+  status();
+}
+async function run(path, e) {
+  e.on = true; busy++; const job = e.next; e.next = null;
+  for (let n = 0; ; n++) {
+    try { const d = db.doc(path); await (job.op === 'delete' ? d.delete() : d[job.op](job.data)); failed = false; break }
+    catch (x) {
+      if (['unavailable', 'resource_exhausted', 'upstream_error'].includes(x?.code) && n < 5) { await wait(600 * 2 ** n + Math.random() * 400); continue }
+      if (x?.code === 'invalid_argument' && job.op === 'update') break; // запис видалили з іншого пристрою
+      failed = true; toast(x?.code === 'quota_exceeded' ? 'Сховище записів заповнене. Видали зайве й очисти кошик.' : DESK ? 'Не вдалося зберегти зміну: ' + (x?.message || '') : 'Не вдалося зберегти зміну в хмару. Перевір інтернет.'); break;
+    }
+  }
+  busy--; e.on = false; if (!e.next) Q.delete(path);
+  pump(); binds.forEach(b => b.rec());
+}
+const binds = new Set();
+function bind(path, map, on, first) {
+  if (!db) { first?.(); return () => { } }
+  let docs = null, raw = new Map(), got = false;
+  const b = {
+    rec() {
+      if (!docs) return; const seen = new Set();
+      for (const d of docs) {
+        seen.add(d.id); if (Q.has(path + '/' + d.id) || S.hold.has(d.id)) continue;
+        const v = d.data(); if (raw.get(d.id) === v && map.has(d.id)) continue;
+        raw.set(d.id, v); map.set(d.id, { ...v, id: d.id }); on(d.id);
+      }
+      for (const [id, v] of [...map]) if (!seen.has(id) && !v.tmp && !Q.has(path + '/' + id)) { map.delete(id); raw.delete(id); on(id) }
+      if (!got) { got = true; first?.() }
+    }
+  };
+  const t = setTimeout(() => toast('Хмара довго не відповідає. Дані з’являться, щойно буде зв’язок.', 6000), 10000);
+  const off = db.collection(path).onSnapshot(s => { if (!s.metadata.fromCache) clearTimeout(t); if (s.metadata.fromCache && s.empty && !got) return; docs = s.docs; b.rec() }, () => { clearTimeout(t); toast('Зв’язок із хмарою втрачено. Перезавантаж сторінку.', 8000) });
+  binds.add(b);
+  return () => { clearTimeout(t); off(); binds.delete(b) };
+}
+
+/* ============ папки й дошки ============ */
+const kids = p => [...S.nodes.values()].filter(n => (n.parent || null) === p && !n.trash).sort((a, b) => (a.kind === b.kind ? (a.ord || 0) - (b.ord || 0) : a.kind === 'folder' ? -1 : 1));
+const open = new Set(local.get('open', []));
+function drawTree() {
+  const q = $('#find').value.trim().toLowerCase(); let h = '';
+  const row = (n, d) => {
+    const f = n.kind === 'folder', cur = S.view.id === n.id;
+    h += `<div class="nd ${open.has(n.id) ? 'open' : ''} ${cur ? 'cur' : ''}" data-n="${esc(n.id)}" data-k="${f ? 'folder' : 'board'}" draggable="true" style="padding-left:${d * 16}px">${f ? `<button class="car" aria-label="Розгорнути">${ic('caret')}</button>` : '<i style="width:26px;flex:none"></i>'}${ic(f ? 'folder' : 'board')}<span>${esc(n.name)}</span>${S.ro ? '' : `<button class="more" aria-label="Дії">${ic('more')}</button>`}</div>`;
+    if (f && open.has(n.id) && !q) kids(n.id).forEach(k => row(k, d + 1));
+  };
+  if (q) [...S.nodes.values()].filter(n => !n.trash && alive(n) && n.name.toLowerCase().includes(q)).forEach(n => row(n, 0)); else kids(null).forEach(n => row(n, 0));
+  $('#tree').innerHTML = h || `<p class="mute" style="padding:0 10px">${q ? 'Нічого не знайдено' : 'Тут будуть твої папки й дошки'}</p>`;
+}
+const alive = n => { for (let g = 0; n && g < 50; g++) { if (n.trash) return false; if (!n.parent) return true; n = S.nodes.get(n.parent) } return false };
+function addNode(kind, parent, name) {
+  const n = { id: uid(), kind, name, parent: parent || null, ord: Date.now() }; S.nodes.set(n.id, n); const { id, ...d } = n; write('nodes/' + id, 'set', d);
+  if (parent) { open.add(parent); local.set('open', [...open]) } nodesChanged(); return n;
+}
+const setNode = (id, f) => { Object.assign(S.nodes.get(id), f); write('nodes/' + id, 'update', f); nodesChanged() };
+const curFolder = () => S.view.k === 'home' ? S.view.id : S.view.k === 'board' ? S.nodes.get(S.view.id)?.parent || null : null;
+async function create(kind, parent) {
+  const name = await ask({ title: kind === 'folder' ? 'Нова папка' : 'Нова дошка', value: kind === 'folder' ? 'Нова папка' : 'Нова дошка', ok: 'Створити' }); if (!name) return;
+  const n = addNode(kind, parent, name); if (kind === 'board') go('board', n.id);
+}
+function nodeMenu(btn, id) {
+  const n = S.nodes.get(id), f = n.kind === 'folder';
+  pop(btn, (f ? mb('b', 'plus', 'Нова дошка тут') + mb('f', 'folderPlus', 'Нова папка тут') + '<hr>' : '') + mb('r', 'edit', 'Перейменувати') + mb('m', 'move', 'Перемістити в…') + (f ? '' : mb('s', 'save', 'Зберегти файлом у проєкт')) + '<hr>' + mb('d', 'trash', 'У кошик', 'red'), async a => {
+    if (a === 's') boardFile(id); if (a === 'b') create('board', id); if (a === 'f') create('folder', id);
+    if (a === 'r') { const v = await ask({ title: 'Перейменувати', value: n.name }); if (v) setNode(id, { name: v }) }
+    if (a === 'm') pickNode(btn, 'folder', id, p => setNode(id, { parent: p || null }));
+    if (a === 'd') { setNode(id, { trash: Date.now() }); if (S.view.id && !alive(S.nodes.get(S.view.id) || {})) go('home', null); toast('Перенесено в кошик') }
+  });
+}
+const inside = (id, p) => { for (let g = 0; p && g < 50; g++) { if (p === id) return true; p = S.nodes.get(p)?.parent } return false };
+function pickNode(btn, kind, skip, cb) {
+  let h = `<b class="h">${kind === 'folder' ? 'Куди перемістити' : 'На яку дошку'}</b>` + (kind === 'folder' ? mb('', 'all', 'Головна') : '');
+  const rec = (p, path) => kids(p).forEach(n => { if (n.id === skip) return; if (n.kind === kind) h += mb(n.id, kind, path + n.name); if (n.kind === 'folder') rec(n.id, path + n.name + ' / ') });
+  rec(null, ''); pop(btn, h, cb);
+}
+$('#tree').onclick = e => {
+  const r = e.target.closest('.nd'); if (!r) return; const id = r.dataset.n;
+  if (e.target.closest('.more')) return nodeMenu(e.target.closest('.more'), id);
+  if (r.dataset.k === 'folder') { const c = e.target.closest('.car'); if (c || !open.has(id)) { open.has(id) ? open.delete(id) : open.add(id); local.set('open', [...open]) } if (!c) go('home', id); else drawTree() } else go('board', id);
+};
+let dragNode = null;
+$('#tree').ondragstart = e => { dragNode = e.target.closest?.('.nd')?.dataset.n || null; e.dataTransfer.setData('text/plain', ''); e.dataTransfer.effectAllowed = 'move' };
+addEventListener('dragend', () => { dragNode = null; $$('.drop').forEach(x => x.classList.remove('drop')) });
+$('#tree').ondragover = e => { $$('.drop').forEach(x => x.classList.remove('drop')); const r = e.target.closest('.nd'); if (dragNode) e.preventDefault(); if (r && (!dragNode || r.dataset.k === 'folder')) r.classList.add('drop') };
+function dropNode(e) {
+  const r = e.target.closest?.('.nd'), id = dragNode; dragNode = null; if (!e.target.closest?.('#tree')) return;
+  let p = null; if (r) p = r.dataset.k === 'folder' ? r.dataset.n : S.nodes.get(r.dataset.n).parent || null;
+  if (inside(id, p)) return; setNode(id, { parent: p, ord: Date.now() });
+}
+$('#find').oninput = drawTree;
+$('#newBoard').onclick = () => create('board', curFolder()); $('#newFolder').onclick = () => create('folder', curFolder());
+const setNav = v => { document.body.classList.toggle('nonav', !v); if (innerWidth > 820) local.set('nav', v); requestAnimationFrame(resize) };
+$('#navHide').onclick = () => setNav(false); $('#navShow').onclick = () => setNav(true);
+$('#toGallery').onclick = () => go('home', curFolder()); $('#openTrash').onclick = () => go('trash');
+$('main').addEventListener('pointerdown', () => { if (innerWidth <= 820 && !document.body.classList.contains('nonav')) setNav(false) });
+
+/* ============ навігація та галерея ============ */
+let unboard = [], untrash = null, trash = new Map();
+function go(k, id = null) {
+  if (k === 'board' && !S.nodes.has(id)) { k = 'home'; id = null }
+  commitNote(); closeBoard(); untrash?.(); untrash = null;
+  S.view = { k, id }; local.set('view', S.view); try { history.replaceState(null, '', k === 'board' ? '#b-' + id : location.pathname + location.search) } catch { } document.body.classList.toggle('board', k === 'board');
+  $('#stage').hidden = k !== 'board'; $('#gallery').hidden = k === 'board';
+  if (innerWidth <= 820 && k === 'board') document.body.classList.add('nonav');
+  if (k === 'board') openBoard(id);
+  if (k === 'trash') { trash = new Map(); untrash = bind('trash', trash, () => drawGallery()) }
+  nodesChanged(); drawKinds();
+}
+function nodesChanged() {
+  drawTree(); if (!$('#gallery').hidden) drawGallery();
+  const n = S.nodes.get(S.view.id); $('#where').textContent = S.view.k === 'board' ? n?.name || '' : '';
+  $('#toGallery').hidden = S.view.k === 'home' && !S.view.id;
+}
+function tile(n) {
+  if (n.kind === 'folder') { const c = kids(n.id).length; return `<div class="tile" data-n="${esc(n.id)}"><div class="cov fold n1">${ic('folder')}</div><div>${esc(n.name)}</div><small>${c ? c + ' ' + plural(c, 'елемент', 'елементи', 'елементів') : 'порожня'}</small></div>` }
+  const c = (n.cov || []).slice(0, 4);
+  return `<div class="tile" data-n="${esc(n.id)}"><div class="cov n${c.length}">${c.map(a => `<img src="${esc(src(a))}" alt="" loading="lazy" draggable="false">`).join('') || ic('board')}</div><div>${esc(n.name)}</div><small>${n.n ? n.n + ' ' + plural(n.n, 'реф', 'рефи', 'рефів') : 'порожня'}</small></div>`;
+}
+const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c;
+function drawGallery() {
+  if (!ready) return; const g = $('#gallery');
+  if (S.view.k === 'trash') {
+    const L = [...[...S.nodes.values()].filter(n => n.trash).map(n => ({ id: n.id, at: n.trash, name: n.name, ic: n.kind, node: 1 })), ...[...trash.values()].map(t => ({ id: t.id, at: t.at, name: t.item?.name || t.item?.text || t.item?.url || 'Без назви', ic: t.item?.type, pv: t.item?.type === 'image' ? t.item.th || t.item.a : t.item?.po }))].sort((a, b) => b.at - a.at);
+    g.innerHTML = `<div class="ghead"><h2>Кошик</h2>${L.length && !S.ro ? '<button class="go" id="purge">Очистити кошик</button>' : ''}</div>` + (L.map(x => `<div class="tr"><div class="pv">${x.pv ? `<img src="${esc(src(x.pv))}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:6px">` : ic(I[x.ic] ? x.ic : 'image')}</div><span>${esc(x.name)}</span>${S.ro ? '' : `<button data-back="${esc(x.id)}" data-node="${x.node || ''}">Повернути</button>`}</div>`).join('') || '<p class="mute">Кошик порожній. Видалене потрапляє сюди, і його можна повернути.</p>');
+    return;
+  }
+  const L = kids(S.view.id), n = S.nodes.get(S.view.id);
+  if (!L.length && !S.view.id) g.innerHTML = `<div class="empty"><img class="jar" src="leta-jar.svg" alt=""><b>Lethe</b><p class="tag">І канули вони в Лету</p><p>Створи дошку й накидай туди картинок, відео та музики. ${DESK ? 'Усе лежатиме в папці Lethe, а Google Drive перенесе її на твої інші комп’ютери.' : 'Усе збережеться в хмарі та з’явиться на кожному твоєму пристрої.'}</p>${S.ro ? '' : '<button class="go" id="gNew">Створити дошку</button><button class="txt" id="gPur">Перенести дошку з PureRef</button>'}</div>`;
+  else g.innerHTML = `<h2>${esc(n?.name || 'Галерея')}</h2>` + (L.length ? `<div class="gr">${L.map(tile).join('')}</div>` : `<p class="mute">У цій папці ще порожньо.</p>${S.ro ? '' : '<button class="go" id="gNew">Створити дошку</button>'}`);
+}
+$('#gallery').addEventListener('error', e => e.target.tagName === 'IMG' && e.target.remove(), true);
+$('#gallery').onclick = async e => {
+  if (e.target.id === 'gNew') return create('board', S.view.id);
+  if (e.target.id === 'gPur') return $('#fromPur').click(); if (e.target.id === 'purge') return purge(0);
+  const b = e.target.closest('[data-back]');
+  if (b) {
+    const id = b.dataset.back;
+    if (b.dataset.node) { const n = S.nodes.get(id), p = n.parent && S.nodes.get(n.parent); setNode(id, { trash: null, ...(p && !alive(p) ? { parent: null } : {}) }) }
+    else { const t = trash.get(id); if (!t) return; const n = S.nodes.get(t.board); if (!n) return toast('Дошки, де це лежало, більше немає'); if (!alive(n)) return toast(`Спершу поверни дошку «${n.name}»`); trash.delete(id); write(`boards/${t.board}/items/${id}`, 'set', { ...t.item }); write('trash/' + id, 'delete') }
+    drawGallery(); return toast('Повернуто');
+  }
+  const t = e.target.closest('[data-n]'); if (t) { const n = S.nodes.get(t.dataset.n); if (n.kind === 'folder') { open.add(n.id); go('home', n.id) } else go('board', n.id) }
+};
+const files = it => [it?.a, it?.th, it?.po].filter(Boolean);
+async function purge(old = 0) {
+  if (!old && !await ask({ title: 'Очистити кошик?', text: 'Файли зникнуть назавжди на всіх пристроях.', ok: 'Видалити назавжди' })) return;
+  if (!old) toast('Очищаю…', 20000); let bad = 0; const due = at => !old || at < old;
+  const kill = async ids => { for (const id of ids) try { await assets?.delete(id) } catch { bad++ } };
+  try {
+    for (const t of [...trash.values()].filter(t => due(t.at))) { await kill(files(t.item)); trash.delete(t.id); write('trash/' + t.id, 'delete') }
+    const dead = []; const rec = n => { dead.push(n); [...S.nodes.values()].filter(k => k.parent === n.id).forEach(rec) }; [...S.nodes.values()].filter(n => n.trash && due(n.trash)).forEach(rec);
+    for (const n of new Set(dead)) {
+      if (n.kind === 'board' && db) for (const c of ['items', 'ink']) { const s = await db.collection(`boards/${n.id}/${c}`).get(); for (const d of s.docs) { if (c === 'items') await kill(files(d.data())); write(`boards/${n.id}/${c}/${d.id}`, 'delete') } }
+      S.nodes.delete(n.id); write('nodes/' + n.id, 'delete');
+    }
+    if (!old) toast(bad ? 'Кошик очищено, але частину файлів видалити не вдалося' : 'І канули вони в Лету. Цього разу назавжди', 4500);
+  } catch { toast('Не вдалося очистити до кінця. Спробуй ще раз.') }
+  nodesChanged(); usage();
+}
+
+/* ============ дошка ============ */
+const stage = $('#stage'), world = $('#world'), els = new Map();
+const pend = new Map(); // завантаження, що тривають: id → {board,it}
+let U = [], R = [], chunk = null, loaded = false;
+const ipath = id => `boards/${S.board}/items/${id}`;
+const bare = it => { const { id, tmp, err, ...d } = it; return d };
+function openBoard(id) {
+  S.board = id; S.items = new Map(); S.ink = new Map(); S.sel.clear(); S.kind = ''; U = []; R = []; chunk = null; loaded = false; paths.clear();
+  for (const p of pend.values()) if (p.board === id) S.items.set(p.it.id, p.it);
+  world.textContent = ''; els.clear(); resize();
+  const c = local.get('cam.' + id, null); if (c) S.cam = c; else S.cam = { x: 200, y: 200, z: 1 };
+  for (const i of S.items.keys()) drawItem(i);
+  unboard = [bind(`boards/${id}/items`, S.items, i => { drawItem(i); inkSoon(); later() }, () => { loaded = true; if (!c) fit(); later(); cover() }), bind(`boards/${id}/ink`, S.ink, () => { strokesDirty = true; inkSoon() })];
+  if (!db) loaded = true; view(); later(); setTool(S.tool);
+}
+function closeBoard() { if (!S.board) return; if (op) cancelOp(); coverNow(S.board); local.set('cam.' + S.board, S.cam); unboard.forEach(f => f()); unboard = []; S.board = null; S.hold.clear(); world.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src') }) }
+let laterT; const later = () => { clearTimeout(laterT); laterT = setTimeout(() => { if (S.board) { drawKinds(); hint(); selUI(); media() } }, 60) };
+function hint() {
+  const h = $('#hint'); h.hidden = !loaded || S.items.size > 0 || S.ink.size > 0;
+  if (!h.hidden) h.innerHTML = '<img class="jar" src="leta-jar.svg" alt=""><b>Перетягни сюди референси</b><span>Картинки, GIF, відео й музику з комп’ютера, з Фото на iPad або прямо з браузера. Можна й просто вставити через Ctrl+V.</span>';
+}
+function drawKinds() {
+  const k = $('#kinds'); if (S.view.k !== 'board') { k.innerHTML = ''; return }
+  const c = {}; for (const i of S.items.values()) c[i.type] = (c[i.type] || 0) + 1;
+  k.innerHTML = [['', 'all', 'Усе на дошці', S.items.size], ['image', 'image', 'Зображення'], ['video', 'video', 'Відео'], ['audio', 'audio', 'Музика'], ['link', 'link', 'Посилання'], ['note', 'note', 'Нотатки']].filter(x => !x[0] || c[x[0]]).map(([t, i, n, q]) => `<button data-t="${t}" class="${S.kind === t ? 'on' : ''}">${ic(i)}${n}<b>${q ?? c[t]}</b></button>`).join('');
+}
+$('#kinds').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.kind = b.dataset.t; drawKinds(); for (const [id, el] of els) el.classList.toggle('dim', !!S.kind && S.items.get(id)?.type !== S.kind); if (S.kind) fit([...S.items.values()].filter(i => i.type === S.kind)) };
+
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return '' } };
+const hex = c => /^#[0-9a-f]{3,8}$/i.test(c);
+const famOf = f => f ? `"${String(f).replace(/["\\;{}<>]/g, '').slice(0, 80)}",-apple-system,Inter,"Segoe UI",sans-serif` : '';
+function noteLook(d, it) { const s = d.style; s.background = it.bg === 'none' ? 'transparent' : hex(it.bg) ? it.bg : '#ffd866'; s.color = hex(it.tc) ? it.tc : it.bg === 'none' ? '#ffffff' : '#1c1c1e'; s.fontSize = (+it.fs || 18) + 'px'; s.fontFamily = famOf(it.ff); s.fontWeight = it.b ? 700 : 400; s.fontStyle = it.i ? 'italic' : ''; s.textAlign = ['center', 'right'].includes(it.al) ? it.al : 'left' }
+function drawItem(id) {
+  const it = S.items.get(id); let el = els.get(id);
+  if (!it) { el?.remove(); els.delete(id); if (S.sel.delete(id)) selUI(); return }
+  const sig = [it.type, it.a, it.th, it.po, it.tmp, it.err, it.name, it.text, it.url, it.bg, it.fs, it.title, it.tc, it.ff, it.b, it.i, it.al].join('|');
+  if (!el) { el = document.createElement('div'); el.dataset.id = id; els.set(id, el); world.append(el) }
+  if (el._sig !== sig && !el.querySelector('textarea')) {
+    el._sig = sig; el.textContent = '';
+    if (it.type === 'image') { if (it.a || it.loc) { const m = new Image(); m.draggable = false; m.alt = it.name || ''; m.decoding = 'async'; m.src = it.loc || src(it.th || it.a); m.onerror = () => { if (it.th && !m._f) { m._f = 1; m.src = src(it.a) } else if (DESK && !it.loc) { m.remove(); el.insertAdjacentHTML('beforeend', '<div class="wait">Ще синхронізується…</div>') } }; el.append(m) } }
+    else if (it.type === 'video') { const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'none'; if (it.po) v.poster = src(it.po); el.append(v); el.insertAdjacentHTML('beforeend', `<span class="vm">${mmss(it.dur)}</span>`) }
+    else if (it.type === 'audio') { const pk = it.pk || Array(48).fill(.35); el.innerHTML = `<div class="card"><div class="pl" data-act="play">${ic('play')}</div><div class="bd"><div class="nm">${esc(it.name)}</div><div class="wave" data-act="seek">${pk.map(p => `<i style="height:${clamp(+p * 100, 6, 100)}%"></i>`).join('')}</div><small>${mmss(it.dur)}</small></div></div>` }
+    else if (it.type === 'link') { const ok = /^https?:\/\//.test(it.url); el.innerHTML = `<div class="card lk"><div class="bd"><div class="nm">${esc(it.title || it.url)}</div><small>${esc(host(it.url))}</small></div>${ok ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Відкрити</a>` : ''}</div>` }
+    else if (it.type === 'note') { const d = document.createElement('div'); d.className = 'note'; d.textContent = it.text || ''; noteLook(d, it); el.append(d) }
+    if (it.err) { const d = document.createElement('div'); d.className = 'err'; d.innerHTML = '<div></div><u data-act="retry">Повторити</u>'; d.firstChild.textContent = it.err; el.append(d) }
+  }
+  el.className = `it ${it.flip ? 'flip' : ''} ${it.gray ? 'gray' : ''} ${it.tmp ? 'tmp' : ''} ${it.err ? 'bad' : ''} ${S.sel.has(id) ? 'sel' : ''} ${S.kind && it.type !== S.kind ? 'dim' : ''}`;
+  place(it, el);
+  if (it.type === 'audio') audioMark(id);
+}
+function place(it, el = els.get(it.id)) { const s = el.style; s.transform = `translate(${it.x}px,${it.y}px)`; s.width = it.w + 'px'; s.height = it.h + 'px'; s.zIndex = Math.round(it.z || 0) % 2e9; if (it.type === 'audio' || it.type === 'link') s.fontSize = it.w / 18 + 'px' }
+const topZ = () => Math.max(0, ...[...S.items.values()].map(i => i.z || 0)) + 1;
+
+/* зміни + історія */
+function act(redo, undo) { redo(); U.push({ redo, undo }); if (U.length > 200) U.shift(); R.length = 0; hist() }
+const hist = () => { $('#undo').disabled = !U.length; $('#redo').disabled = !R.length };
+function undo() { const a = U.pop(); if (a) { a.undo(); R.push(a) } hist(); selUI() }
+function redo() { const a = R.pop(); if (a) { a.redo(); U.push(a) } hist(); selUI() }
+$('#undo').onclick = undo; $('#redo').onclick = redo;
+function patch(id, f) { const it = S.items.get(id); if (!it) return; Object.assign(it, f); if (!it.tmp) write(ipath(id), 'update', f); drawItem(id); if ('x' in f || 'w' in f) inkSoon(); later() }
+function change(list) { // [[id,{нове}]]
+  const old = list.map(([id, f]) => [id, Object.fromEntries(Object.keys(f).map(k => [k, S.items.get(id)?.[k] ?? null]))]);
+  act(() => list.forEach(a => patch(...a)), () => old.forEach(a => patch(...a)));
+}
+const binned = new Set();
+function put(it) { S.items.set(it.id, it); if (!it.tmp) { write(ipath(it.id), 'set', bare(it)); if (binned.delete(it.id)) write('trash/' + it.id, 'delete') } drawItem(it.id); inkSoon(); later(); cover() }
+function drop(id) { const it = S.items.get(id); if (!it) return; if (playing.id === id) stopAudio(); S.items.delete(id); if (it.tmp) pend.delete(id); else { binned.add(id); write('trash/' + id, 'set', { board: S.board, at: Date.now(), item: bare(it) }); write(ipath(id), 'delete') } drawItem(id); inkSoon(); later(); cover() }
+function remove(ids) { const L = ids.map(i => S.items.get(i)).filter(Boolean); if (!L.length) return; act(() => L.forEach(i => drop(i.id)), () => L.filter(i => !i.tmp).forEach(put)); S.sel.clear(); selUI() }
+let covT; function cover(b = S.board) { clearTimeout(covT); covT = setTimeout(() => coverNow(b), 800) }
+function coverNow(b) { clearTimeout(covT); { if (S.board !== b || !loaded || S.ro) return; const v = [...S.items.values()].filter(i => !i.tmp); const cov = v.map(i => i.type === 'image' ? i.th || i.a : i.type === 'video' ? i.po : 0).filter(Boolean).slice(0, 4), n = S.nodes.get(b); if (n && (n.n !== v.length || String(n.cov || '') !== String(cov))) setNode(b, { cov, n: v.length }) } }
+
+/* камера */
+let W = 0, H = 0, dpr = 1;
+const ink = $('#ink'), live = $('#live'), cx = ink.getContext('2d'), lx = live.getContext('2d');
+function resize() { if (stage.hidden) return; W = stage.clientWidth; H = stage.clientHeight; dpr = Math.min(2, devicePixelRatio || 1); for (const c of [ink, live]) { c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px' } if (S.board) view() }
+const roStage = new ResizeObserver(resize); roStage.observe(stage);
+const toW = (x, y) => ({ x: (x - S.cam.x) / S.cam.z, y: (y - S.cam.y) / S.cam.z });
+let viewT, camT;
+function view() {
+  const { x, y, z } = S.cam; world.style.transform = `translate(${x}px,${y}px) scale(${z})`; world.style.setProperty('--iz', 1 / z);
+  $('#zoom').textContent = Math.round(z * 100) + '%'; inkView(); selBox();
+  clearTimeout(viewT); viewT = setTimeout(media, 140); clearTimeout(camT); const b = S.board; camT = setTimeout(() => b === S.board && b && local.set('cam.' + b, S.cam), 500);
+}
+function zoomAt(px, py, k) { const z = clamp(S.cam.z * k, .02, 30), r = z / S.cam.z; S.cam = { x: px - (px - S.cam.x) * r, y: py - (py - S.cam.y) * r, z }; view() }
+function bounds(L) { let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const i of L) { a = Math.min(a, i.x); b = Math.min(b, i.y); c = Math.max(c, i.x + i.w); d = Math.max(d, i.y + i.h) } return { x: a, y: b, w: c - a, h: d - b } }
+function fit(L = [...S.items.values()]) { if (!W) return; if (!L.length) { S.cam = { x: W / 2, y: H / 2, z: 1 }; return view() } const b = bounds(L), z = clamp(Math.min((W - 90) / b.w, (H - 90) / b.h), .02, 4); S.cam = { z, x: W / 2 - (b.x + b.w / 2) * z, y: H / 2 - (b.y + b.h / 2) * z }; view() }
+$('#zoom').onclick = () => fit();
+/* грають лише відео, які видно */
+function media() {
+  if (!S.board) return; const { x, y, z } = S.cam, V = [];
+  for (const [id, el] of els) {
+    const it = S.items.get(id); if (!it) continue; const sx = it.x * z + x, sy = it.y * z + y, sw = it.w * z, sh = it.h * z, vis = sx < W + 60 && sy < H + 60 && sx + sw > -60 && sy + sh > -60;
+    if (it.type === 'image' && vis && it.th && !it.loc && sw * dpr > 950) { const m = el.querySelector('img'); if (m && !m._f) { m._f = 1; const big = new Image(); big.onload = () => { m.src = big.src }; big.src = src(it.a) } }
+    if (it.type === 'video') { const v = el.querySelector('video'); if (v) V.push({ v, it, vis: vis && sw > 40, d: Math.hypot(sx + sw / 2 - W / 2, sy + sh / 2 - H / 2) }) }
+  }
+  const on = new Set(V.filter(o => o.vis).sort((a, b) => a.d - b.d).slice(0, 12)), paused = !$('#viewer').hidden || document.hidden;
+  for (const o of V) {
+    const u = o.it.loc || (o.it.a && src(o.it.a));
+    if (on.has(o) && !paused && u) { if (!o.v.getAttribute('src')) o.v.src = u; if (o.v.paused) o.v.play().catch(() => { }) }
+    else { if (!o.v.paused) o.v.pause(); if (!o.vis && o.v.getAttribute('src') && V.length > 12) { o.v.removeAttribute('src'); o.v.load() } }
+  }
+}
+document.addEventListener('visibilitychange', media);
+
+/* ============ малювання ============ */
+const paths = new Map(); let strokes = [], strokesDirty = true, inkCost = 0, inkCam = null, inkRaf = 0, inkT;
+const RAD = { p: p => .25 + .95 * p, l: () => 1, m: () => 1, e: p => .5 + .7 * p };
+function seg(P, a, b) { // однаковий обхід, тож nonzero не лишає дірок
+  P.moveTo(b.x + b.r, b.y); P.arc(b.x, b.y, b.r, 0, 6.2832, true);
+  if (!a) return; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy); if (l < 1e-6) return; const nx = -dy / l, ny = dx / l;
+  P.moveTo(a.x + nx * a.r, a.y + ny * a.r); P.lineTo(b.x + nx * b.r, b.y + ny * b.r); P.lineTo(b.x - nx * b.r, b.y - ny * b.r); P.lineTo(a.x - nx * a.r, a.y - ny * a.r); P.closePath();
+}
+function pathOf(s) {
+  let c = paths.get(s.id); if (c) return c; const P = new Path2D(), f = RAD[s.t] || RAD.l; let a = null, x0 = 1 / 0, y0 = 1 / 0, x1 = -1 / 0, y1 = -1 / 0;
+  for (let i = 0; i < s.p.length; i += 3) { const b = { x: s.x + s.p[i] / s.q, y: s.y + s.p[i + 1] / s.q, r: s.w / 2 * f(s.p[i + 2] / 99) }; seg(P, a, b); a = b; x0 = Math.min(x0, b.x - b.r); y0 = Math.min(y0, b.y - b.r); x1 = Math.max(x1, b.x + b.r); y1 = Math.max(y1, b.y + b.r) }
+  paths.set(s.id, c = { P, x0, y0, x1, y1 }); return c;
+}
+function drawInk() {
+  inkRaf = 0; if (!S.board) return; const t = performance.now();
+  if (strokesDirty) { strokes = [...S.ink.values()].flatMap(c => c.s || []).sort((a, b) => a.n - b.n); strokesDirty = false }
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, ink.width, ink.height); ink.style.transform = ''; inkCam = { ...S.cam };
+  const { x, y, z } = S.cam;
+  for (const s of strokes) {
+    let k = 1, ox = 0, oy = 0; if (s.a) { const it = S.items.get(s.a); if (!it) continue; k = it.w / s.aw; ox = it.x - s.ax * k; oy = it.y - s.ay * k }
+    const c = pathOf(s), zz = z * k, tx = x + ox * z, ty = y + oy * z;
+    if (c.x1 * zz + tx < 0 || c.y1 * zz + ty < 0 || c.x0 * zz + tx > W || c.y0 * zz + ty > H) continue;
+    cx.setTransform(zz * dpr, 0, 0, zz * dpr, tx * dpr, ty * dpr); cx.globalCompositeOperation = s.t === 'e' ? 'destination-out' : 'source-over'; cx.globalAlpha = s.o; cx.fillStyle = s.t === 'e' ? '#000' : s.c; cx.fill(c.P);
+  }
+  cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; inkCost = performance.now() - t;
+}
+const inkSoon = () => { if (!inkRaf) inkRaf = requestAnimationFrame(drawInk) };
+function inkView() { if (inkCost < 7 || !inkCam) return inkSoon(); const k = S.cam.z / inkCam.z; ink.style.transform = `translate(${S.cam.x - inkCam.x * k}px,${S.cam.y - inkCam.y * k}px) scale(${k})`; clearTimeout(inkT); inkT = setTimeout(inkSoon, 110) }
+const saveChunk = c => { const p = `boards/${S.board}/ink/${c.id}`; c.s.length ? write(p, 'set', { s: c.s }) : write(p, 'delete'); strokesDirty = true; inkSoon(); later() };
+function addStroke(s) { let c = chunk && S.ink.get(chunk); if (!c || c.size > 60000 || !chunk) { chunk = uid(); c = { id: chunk, s: [], size: 0 }; S.ink.set(chunk, c) } c.s = [...c.s, s]; c.size = (c.size ?? JSON.stringify(c.s).length) + s.p.length * 4 + 160; saveChunk(c) }
+function dropStroke(id) { for (const c of S.ink.values()) if (c.s.some(s => s.id === id)) { c.s = c.s.filter(s => s.id !== id); if (!c.s.length) S.ink.delete(c.id); saveChunk(c) } }
+const size = () => S.tool === 'eraser' ? brush.esize : brush.size;
+function startStroke(p) { op = { k: 'draw', id: p.id, pts: [], P: new Path2D(), f: S.tool === 'eraser' ? 'e' : brush.t, w: (brush.t === 'm' && S.tool !== 'eraser' ? 4 : 1) * size() / S.cam.z, pen: p.type === 'pen', sm: null }; addPt(p.x, p.y, p.pr) }
+function addPt(px, py, pr) {
+  const sm = op.sm, k = .55; if (!op.pen) pr = .5; if (sm) { px = sm.x + (px - sm.x) * k; py = sm.y + (py - sm.y) * k; pr = sm.pr + (pr - sm.pr) * .4; if (Math.hypot(px - sm.lx, py - sm.ly) < 1.1) { sm.x = px; sm.y = py; return } }
+  const w = toW(px, py), b = { x: w.x, y: w.y, pr, r: op.w / 2 * RAD[op.f](pr) }, a = op.pts.at(-1); op.sm = { x: px, y: py, pr, lx: px, ly: py }; op.pts.push(b);
+  if (op.f === 'e') { const P = new Path2D(); seg(P, a, b); tf(cx); cx.globalCompositeOperation = 'destination-out'; cx.globalAlpha = 1; cx.fillStyle = '#000'; cx.fill(P); cx.globalCompositeOperation = 'source-over' } else { seg(op.P, a, b); if (!op.raf) op.raf = requestAnimationFrame(liveDraw) }
+}
+const tf = c => c.setTransform(S.cam.z * dpr, 0, 0, S.cam.z * dpr, S.cam.x * dpr, S.cam.y * dpr);
+const alpha = () => S.tool === 'eraser' ? 1 : brush.op * (brush.t === 'm' ? .4 : 1);
+const wipe = () => { lx.setTransform(1, 0, 0, 1, 0, 0); lx.clearRect(0, 0, live.width, live.height) };
+function liveDraw() { if (op?.k !== 'draw') return; op.raf = 0; wipe(); tf(lx); lx.globalAlpha = alpha(); lx.fillStyle = brush.c; lx.fill(op.P) }
+function endStroke() {
+  const o = op; op = null; if (o.raf) cancelAnimationFrame(o.raf); const q = Math.max(1, S.cam.z * 4), f = o.pts[0], r = v => Math.round(v * 100) / 100;
+  const s = { id: uid(), n: Date.now(), t: o.f, c: brush.c, w: r(o.w), o: r(alpha()), q: r(q), x: r(f.x), y: r(f.y), p: [] }; s.w = s.w || .01;
+  for (const p of o.pts) s.p.push(Math.round((p.x - s.x) * s.q), Math.round((p.y - s.y) * s.q), Math.round(clamp(p.pr, 0, 1) * 99));
+  const c = pathOf(s), mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2, it = hit(f.x, f.y);
+  if (it && !it.tmp && it.w && mx > it.x && my > it.y && mx < it.x + it.w && my < it.y + it.h) Object.assign(s, { a: it.id, ax: it.x, ay: it.y, aw: it.w }); // штрих їздить разом із рефом
+  act(() => addStroke(s), () => dropStroke(s.id)); if (inkRaf) { cancelAnimationFrame(inkRaf) } drawInk(); wipe();
+}
+const hit = (x, y) => [...S.items.values()].filter(i => x >= i.x && y >= i.y && x <= i.x + i.w && y <= i.y + i.h).sort((a, b) => (b.z || 0) - (a.z || 0))[0];
+
+/* ============ вказівник: миша, пальці, Pencil ============ */
+const ptr = new Map(); let op = null, space = false, lastTap = {}, mouse = null;
+const xy = e => { const r = stage.getBoundingClientRect(); return { id: e.pointerId, x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType, pr: e.pressure || .5 } };
+function cancelOp() { const o = op; op = null; if (!o) return; if (o.k === 'draw') { if (o.raf) cancelAnimationFrame(o.raf); wipe(); inkSoon() } if (o.old) { o.old.forEach(([i, f]) => { const it = S.items.get(i); if (it) { Object.assign(it, f); place(it) } }); inkSoon() } S.hold.clear(); $('#marq').hidden = true; $$('.drop').forEach(x => x.classList.remove('drop')) }
+const snapOld = () => [...S.sel].map(i => S.items.get(i)).filter(Boolean).map(i => [i.id, { x: i.x, y: i.y, w: i.w, h: i.h }]);
+stage.addEventListener('touchstart', e => { if (!e.target.closest('a,button,textarea,.ui')) e.preventDefault() }, { passive: false });
+stage.oncontextmenu = e => e.preventDefault();
+stage.onpointerdown = e => {
+  if (e.target.closest('.ui,a,textarea')) return; commitNote();
+  const p = xy(e); if (p.type === 'touch' && op?.k === 'draw' && op.pen) return; // долоня
+  try { stage.setPointerCapture(e.pointerId) } catch { }
+  if (p.type === 'pen' && S.finger && !local.get('fingerSet')) { S.finger = false; local.set('finger', false); local.set('fingerSet', 1) }
+  ptr.set(p.id, p);
+  const T = [...ptr.values()].filter(q => q.type === 'touch');
+  if (p.type === 'touch' && T.length >= 2) {
+    if (op?.k === 'pinch') { op.n = T.length; if (T.length > 2) return }
+    cancelOp(); const [a, b] = T; op = { k: 'pinch', n: T.length, t: Date.now(), a: a.id, b: b.id, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, cam: { ...S.cam } }; return;
+  }
+  if (op) { if (p.type === 'pen') cancelOp(); else return }
+  const ds = S.tool === 'brush' || S.tool === 'eraser', w = toW(p.x, p.y);
+  if (e.button > 0 || space || (ds && p.type === 'touch' && !S.finger) || S.ro && !e.target.closest('.it')) { op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, ctx: e.button === 2 ? e.target.closest('.it')?.dataset.id : null }; stage.classList.add('pan'); return }
+  if (ds) return startStroke(p);
+  if (S.tool === 'note') { op = { k: 'note', id: p.id }; return }
+  const h = e.target.dataset.h; if (h) { const L = [...S.sel].map(i => S.items.get(i)), b = bounds(L); op = { k: 'size', id: p.id, h, b, old: snapOld() }; S.sel.forEach(i => S.hold.add(i)); return }
+  const el = e.target.closest('.it');
+  if (el) { const id = el.dataset.id, was = S.sel.has(id), add = e.shiftKey || e.ctrlKey || e.metaKey; if (!was && !add) S.sel.clear(); if (add && was) S.sel.delete(id); else S.sel.add(id); selUI(); op = { k: 'move', id: p.id, it: id, was, add, act: e.target.closest('[data-act]'), ex: e.clientX, sx: p.x, sy: p.y, w, old: snapOld(), cy: e.clientY }; return }
+  if (p.type === 'touch') op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, tap: 1 }; else { if (!e.shiftKey) { S.sel.clear(); selUI() } op = { k: 'marq', id: p.id, w, keep: [...S.sel] } }
+};
+stage.onpointermove = e => {
+  const p = xy(e); if (p.type === 'mouse') mouse = p; if (!ptr.has(p.id)) return; ptr.set(p.id, p); if (!op) return;
+  if (op.k === 'pinch') { const a = ptr.get(op.a), b = ptr.get(op.b); if (!a || !b) return; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; if (!op.mv && Math.abs(d - op.d) < 12 && Math.hypot(mx - op.mx, my - op.my) < 10) return; op.mv = 1; const z = clamp(op.cam.z * d / op.d, .02, 30), k = z / op.cam.z; S.cam = { z, x: mx - (op.mx - op.cam.x) * k, y: my - (op.my - op.cam.y) * k }; return view() }
+  if (op.id !== p.id) return;
+  if (op.k === 'draw') { const L = e.getCoalescedEvents?.() || []; (L.length ? L : [e]).forEach(c => { const q = xy(c); addPt(q.x, q.y, q.pr) }); return }
+  if (op.k === 'pan') { if (!op.mv && Math.hypot(p.x - op.sx, p.y - op.sy) < 4) return; op.mv = 1; S.cam = { ...S.cam, x: op.cam.x + p.x - op.sx, y: op.cam.y + p.y - op.sy }; return view() }
+  const w = toW(p.x, p.y);
+  if (op.k === 'move' && DESK && !DESK.web && op.mv && p.type === 'mouse' && (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight)) { const ids = op.old.map(o => S.items.get(o[0])?.a).filter(Boolean); if (ids.length) { cancelOp(); ptr.clear(); selUI(); DESK.drag(ids); return } }
+  if (op.k === 'move') {
+    if (!op.mv && Math.hypot(p.x - op.sx, p.y - op.sy) < (p.type === 'mouse' ? 4 : 9)) return; if (S.ro) return; if (!op.mv) { op.mv = 1; S.sel.forEach(i => S.hold.add(i)); $('#selbar').hidden = true }
+    for (const [i, o] of op.old) { const it = S.items.get(i); if (it) { it.x = o.x + w.x - op.w.x; it.y = o.y + w.y - op.w.y; place(it) } } selBox(); inkSoon();
+    $$('.drop').forEach(x => x.classList.remove('drop')); overBoard(e)?.classList.add('drop');
+  }
+  if (op.k === 'size') {
+    const b = op.b, east = op.h[1] === 'e', south = op.h[0] === 's', fx = east ? b.x : b.x + b.w, fy = south ? b.y : b.y + b.h, one = op.old.length === 1 && S.items.get(op.old[0][0]);
+    if (one?.type === 'note') { const W2 = Math.max(60, Math.abs(w.x - fx)), H2 = Math.max(40, Math.abs(w.y - fy)); Object.assign(one, { w: W2, h: H2, x: east ? fx : fx - W2, y: south ? fy : fy - H2 }); place(one) }
+    else { const k = Math.max(.02, Math.max((east ? w.x - fx : fx - w.x) / b.w, (south ? w.y - fy : fy - w.y) / b.h)); for (const [i, o] of op.old) { const it = S.items.get(i); if (!it) continue; Object.assign(it, { x: fx + (o.x - fx) * k, y: fy + (o.y - fy) * k, w: o.w * k, h: o.h * k }); if (it.type === 'note') it._fs = 1; place(it) } }
+    selBox(); inkSoon();
+  }
+  if (op.k === 'marq') { const a = op.w, x = Math.min(a.x, w.x), y = Math.min(a.y, w.y), x2 = Math.max(a.x, w.x), y2 = Math.max(a.y, w.y), m = $('#marq'), c = S.cam; m.hidden = false; Object.assign(m.style, { left: x * c.z + c.x + 'px', top: y * c.z + c.y + 'px', width: (x2 - x) * c.z + 'px', height: (y2 - y) * c.z + 'px' }); S.sel = new Set(op.keep); for (const i of S.items.values()) if (i.x < x2 && i.y < y2 && i.x + i.w > x && i.y + i.h > y && (!S.kind || i.type === S.kind)) S.sel.add(i.id); selUI() }
+};
+const overBoard = e => { const n = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.closest?.('#nav'))?.closest('.nd'); return n?.dataset.k === 'board' && n.dataset.n !== S.board ? n : null };
+stage.onpointerup = stage.onpointercancel = e => {
+  const p = xy(e), had = ptr.delete(p.id); if (!had || !op) return; const o = op; stage.classList.remove('pan');
+  if (o.k === 'pinch') { if ([...ptr.values()].some(q => q.type === 'touch')) { if (p.id === o.a || p.id === o.b) o.a = -1; return } op = null; if (!o.mv && Date.now() - o.t < 350 && !S.ro) { if (o.n === 2) { undo(); toast('Скасовано', 900) } else { redo(); toast('Повернуто', 900) } } return }
+  if (o.id !== p.id) return; if (e.type === 'pointercancel') return cancelOp();
+  if (o.k === 'draw') return endStroke(); op = null; S.hold.clear();
+  if (o.k === 'note') return newNote(p.x, p.y);
+  if (o.k === 'marq') { $('#marq').hidden = true; return selUI() }
+  if (o.k === 'pan' && o.ctx && !o.mv) { const it = S.items.get(o.ctx); if (!it) return; setTool('select'); if (!S.sel.has(it.id)) S.sel = new Set([it.id]); selUI(); if (it.type === 'note' && !S.ro) editNote(it.id); return }
+  if (o.k === 'pan') { if (o.tap && !o.mv) { S.sel.clear(); selUI() } return }
+  if (o.k === 'move' && !o.mv) {
+    const it = S.items.get(o.it); if (!it) return; if (!o.add && o.was) { S.sel = new Set([o.it]); selUI() }
+    const a = o.act?.dataset.act; if (a === 'play') return toggleAudio(o.it); if (a === 'retry') return retry(o.it);
+    if (a === 'seek') { const r = o.act.getBoundingClientRect(); return seekAudio(o.it, (o.ex - r.left) / r.width) }
+    if (lastTap.id === o.it && Date.now() - lastTap.t < 380) { lastTap = {}; if (it.type === 'image' || it.type === 'video') openViewer(o.it); if (it.type === 'note' && !S.ro) editNote(o.it); if (it.type === 'audio') toggleAudio(o.it) } else lastTap = { id: o.it, t: Date.now() }; return;
+  }
+  if (o.k === 'move') { const b = overBoard(e); $$('.drop').forEach(x => x.classList.remove('drop')); if (b) { o.old.forEach(([i, f]) => Object.assign(S.items.get(i) || {}, f)); return moveTo(o.old.map(x => x[0]), b.dataset.n) } }
+  if (o.k === 'move' || o.k === 'size') {
+    const r = v => Math.round(v * 100) / 100, L = o.old.filter(([i]) => S.items.has(i)).map(([i, f]) => { const it = S.items.get(i), n = { x: r(it.x), y: r(it.y), w: r(it.w), h: r(it.h) }; if (it._fs) { delete it._fs; n.fs = r((it.fs || 18) * it.w / f.w) } Object.assign(it, f); return [i, n] }); change(L); selUI();
+  }
+};
+stage.addEventListener('wheel', e => {
+  if (e.target.closest('textarea')) return; e.preventDefault(); const p = xy(e), dy = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY, dx = e.deltaMode === 1 ? e.deltaX * 30 : e.deltaX;
+  if (e.ctrlKey || e.metaKey) return zoomAt(p.x, p.y, Math.exp(-clamp(dy, -60, 60) * .01));
+  if (!dx && Math.abs(dy) >= 60 && !e.shiftKey) return zoomAt(p.x, p.y, dy < 0 ? 1.18 : 1 / 1.18); S.cam = { ...S.cam, x: S.cam.x - (e.shiftKey ? dy : dx), y: S.cam.y - (e.shiftKey ? 0 : dy) }; view();
+}, { passive: false });
+
+/* ============ вибране ============ */
+function selBox() { const L = [...S.sel].map(i => S.items.get(i)).filter(Boolean), b = $('#selbox'); b.hidden = !L.length || S.tool !== 'select' || S.ro; if (b.hidden) return; const r = bounds(L), c = S.cam; b.style.transform = `translate(${r.x * c.z + c.x}px,${r.y * c.z + c.y}px)`; b.style.width = r.w * c.z + 'px'; b.style.height = r.h * c.z + 'px' }
+function selUI() {
+  textBar();
+  for (const [id, el] of els) el.classList.toggle('sel', S.sel.has(id)); selBox();
+  const L = [...S.sel].map(i => S.items.get(i)).filter(Boolean), b = $('#selbar'); b.hidden = !L.length || S.ro || S.tool !== 'select' || op?.k === 'move' && op.mv; if (b.hidden) return;
+  const one = L.length === 1 && L[0], vis = L.some(i => i.type === 'image' || i.type === 'video'), k = [L.length, one?.type, vis].join(); if (b.dataset.k === k) return; b.dataset.k = k;
+  const B = (a, i, t) => `<button class="ib" data-b="${a}" title="${t}" aria-label="${t}">${ic(i)}</button>`;
+  b.innerHTML = (one && (one.type === 'image' || one.type === 'video') ? B('view', 'full', 'Відкрити на весь екран') : '') + (one?.type === 'note' ? B('edit', 'edit', 'Редагувати') : '') + (vis ? B('flip', 'flip', 'Віддзеркалити') + B('gray', 'gray', 'Чорно-біле') : '') + (L.length > 1 ? B('pack', 'all', 'Розкласти рівно') : '') + B('copy', 'copy', 'Копіювати (Ctrl+C)') + B('dup', 'dup', 'Дублювати (Ctrl+D)') + B('up', 'up', 'На передній план') + B('down', 'down', 'На задній план') + B('to', 'move', 'На іншу дошку') + (downloads && one?.a ? B('save', 'save', 'Зберегти файл') : '') + B('del', 'trash', 'Видалити');
+}
+$('#selbar').onclick = e => {
+  const b = e.target.closest('[data-b]'); if (!b) return; const ids = [...S.sel], L = ids.map(i => S.items.get(i)).filter(Boolean), a = b.dataset.b, m = L.filter(i => i.type === 'image' || i.type === 'video');
+  if (a === 'view') openViewer(ids[0]); if (a === 'edit') editNote(ids[0]); if (a === 'del') remove(ids); if (a === 'copy') copyItems(L); if (a === 'dup') duplicate(ids); if (a === 'pack') pack(L); if (a === 'save') saveFile(L[0]);
+  if (a === 'flip' || a === 'gray') change(m.map(i => [i.id, { [a]: !m[0][a] }]));
+  if (a === 'up') { let z = topZ(); change(L.sort((x, y) => (x.z || 0) - (y.z || 0)).map(i => [i.id, { z: z++ }])) }
+  if (a === 'down') { let z = Math.min(...[...S.items.values()].map(i => i.z || 0)) - L.length; change(L.map(i => [i.id, { z: z++ }])) }
+  if (a === 'to') pickNode(b, 'board', S.board, t => moveTo(ids, t));
+};
+function moveTo(ids, to) {
+  const from = S.board, L = ids.map(i => S.items.get(i)).filter(i => i && !i.tmp); if (!L.length) return; const set = new Set(L.map(i => i.id)), sk = [...S.ink.values()].flatMap(c => c.s).filter(s => set.has(s.a)), ck = uid();
+  for (const i of L) { write(`boards/${to}/items/${i.id}`, 'set', bare(i)); S.items.delete(i.id); write(`boards/${from}/items/${i.id}`, 'delete'); drawItem(i.id) }
+  if (sk.length) { write(`boards/${to}/ink/${ck}`, 'set', { s: sk }); sk.forEach(s => dropStroke(s.id)) }
+  U = []; R = []; hist(); S.sel.clear(); selUI(); later(); cover(); const n = S.nodes.get(to), add = L.map(i => i.type === 'image' ? i.th || i.a : i.po).filter(Boolean); setNode(to, { n: (n.n || 0) + L.length, cov: [...(n.cov || []), ...add].slice(0, 4) }); toast(`Перенесено на «${n.name}»`);
+}
+function pack(L) {
+  L = L.filter(i => !i.tmp); if (!L.length) return; const b = bounds(L), G = 14, md = i => i.type === 'image' || i.type === 'video', hs = L.filter(md).map(i => i.h).sort((a, c) => a - c), Ht = hs[hs.length >> 1] || 200;
+  const Z = L.sort((p, q) => Math.abs(p.y - q.y) > Ht / 2 ? p.y - q.y : p.x - q.x).map(i => md(i) ? [i, i.w / i.h * Ht, Ht] : [i, i.w, i.h]), maxW = Math.max(...Z.map(z => z[1]), Math.sqrt(Z.reduce((s, z) => s + z[1] * z[2], 0)) * 1.35);
+  let x = 0, y = 0, rh = 0; change(Z.map(([i, w, h]) => { if (x && x + w > maxW) { x = 0; y += rh + G; rh = 0 } const o = [i.id, { x: b.x + x, y: b.y + y, w, h }]; x += w + G; rh = Math.max(rh, h); return o })); fit(L);
+}
+async function saveFile(it) { if (DESK) return DESK.call('saveFile', it.name || 'ref', it.a).catch(() => toast('Не вдалося зберегти файл')); try { const r = await fetch(src(it.a)); if (!r.ok) throw 0; const bl = await r.blob(), ext = (it.ct || bl.type).split('/')[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg'); await downloads.save({ filename: (it.name || 'ref').replace(/\.\w{2,5}$/, '') + '.' + ext, data: bl }) } catch (x) { if (x?.code !== 'declined') toast('Не вдалося зберегти файл') } }
+
+/* ============ копіювання в буфер ============ */
+const loadImg = u => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = u });
+/* малюнок рефа: оригінал картинки або поточний кадр відео */
+async function pixels(it) {
+  if (it.type === 'image') { const i = await loadImg(it.loc || src(it.a)); return { m: i, w: i.naturalWidth || 1000, h: i.naturalHeight || Math.round(1000 * it.h / it.w) } }
+  const big = !$('#viewer').hidden && V.L[V.i]?.id === it.id ? vid() : null, v = big || els.get(it.id)?.querySelector('video'); if (v && v.readyState >= 2 && v.videoWidth) return { m: v, w: v.videoWidth, h: v.videoHeight };
+  if (!it.po) throw 0; const i = await loadImg(src(it.po)); return { m: i, w: i.naturalWidth, h: i.naturalHeight };
+}
+async function toPng(L) {
+  const P = await Promise.all(L.map(pixels)), c = document.createElement('canvas'), g = c.getContext('2d'), b = L.length > 1 ? bounds(L) : null;
+  let k = b ? Math.max(...L.map((it, i) => P[i].w / it.w)) : 1; const w0 = b ? b.w * k : P[0].w, h0 = b ? b.h * k : P[0].h, f = Math.min(1, 8192 / Math.max(w0, h0), Math.sqrt(4e7 / (w0 * h0))); k *= f; // більше не витримує iPad
+  c.width = Math.max(1, Math.round(w0 * f)); c.height = Math.max(1, Math.round(h0 * f));
+  L.map((it, i) => [it, P[i]]).sort((x, y) => (x[0].z || 0) - (y[0].z || 0)).forEach(([it, p]) => {
+    const w = b ? it.w * k : c.width, h = b ? it.h * k : c.height; g.save(); g.translate(b ? (it.x - b.x) * k : 0, b ? (it.y - b.y) * k : 0); if (it.flip) { g.translate(w, 0); g.scale(-1, 1) } g.drawImage(p.m, 0, 0, w, h); g.restore();
+    if (it.gray) { const x = b ? Math.round((it.x - b.x) * k) : 0, y = b ? Math.round((it.y - b.y) * k) : 0, D = g.getImageData(x, y, Math.max(1, Math.round(w)), Math.max(1, Math.round(h))), d = D.data; for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = d[i] * .2126 + d[i + 1] * .7152 + d[i + 2] * .0722; g.putImageData(D, x, y) }
+  });
+  const o = await new Promise(r => c.toBlob(r, 'image/png')); if (!o) throw 0; return o;
+}
+async function copyItems(L) {
+  L = L.filter(Boolean); if (!L.length) return; const pic = L.filter(i => (i.type === 'image' || i.type === 'video') && (i.a || i.loc));
+  try {
+    if (pic.length) {
+      if (!navigator.clipboard?.write || !window.ClipboardItem) throw 0;
+      // обіцянку передаємо одразу: Safari вимагає write() прямо в натисканні
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(pic) })]);
+      toast(pic.length > 1 ? `Скопійовано ${pic.length} рефи одним зображенням`.replace('рефи', plural(pic.length, 'реф', 'рефи', 'рефів')) : pic[0].type === 'video' ? 'Скопійовано кадр відео' : 'Картинку скопійовано', 1800);
+    } else {
+      const t = L.map(i => i.type === 'note' ? i.text : i.type === 'link' ? i.url : '').filter(Boolean).join('\n'); if (!t) return toast('Музику скопіювати не можна. Збережи її файлом.'); await navigator.clipboard.writeText(t); toast('Текст скопійовано', 1800);
+    }
+  } catch (x) { console.error(x); toast('Не вдалося скопіювати. Клацни по дошці й спробуй ще раз.', 5000) }
+}
+
+/* ============ нотатки ============ */
+let ed = null, keepEd = false;
+function newNote(px, py, text = '') { const w = toW(px, py), k = 1 / S.cam.z, it = { id: uid(), type: 'note', x: w.x, y: w.y, w: 240 * k, h: 150 * k, fs: 18 * k, bg: '#ffd866', ...local.get('noteStyle', {}), text, z: topZ() }; act(() => put(it), () => drop(it.id)); setTool('select'); S.sel = new Set([it.id]); selUI(); if (!text) editNote(it.id) }
+function editNote(id) { commitNote(); const it = S.items.get(id), el = els.get(id); if (!it || !el) return; const t = document.createElement('textarea'); t.className = 'note'; t.id = 'noteText'; t.setAttribute('aria-label', 'Текст нотатки'); t.value = it.text || ''; noteLook(t, it); el.replaceChildren(t); S.hold.add(id); ed = { id, t, h0: it.h }; t.focus(); t.setSelectionRange(t.value.length, t.value.length); selUI(); t.oninput = () => { clearTimeout(ed.save); const E = ed, bd = S.board; ed.save = setTimeout(() => { if (ed === E && S.board === bd && t.value.trim()) write(ipath(id), 'update', { text: t.value }) }, 700); if (t.scrollHeight > t.clientHeight) { it.h = t.scrollHeight; ed.h = it.h; place(it); selBox() } }; t.onblur = () => { if (keepEd || document.activeElement?.id === 'fontFind') return; commitNote() } }
+function commitNote() { if (!ed) return; const { id, t, h, h0, save } = ed; clearTimeout(save); ed = null; S.hold.delete(id); const it = S.items.get(id), v = t.value; t.remove(); if (!it) return; els.get(id)._sig = ''; if (!v.trim()) { S.items.has(id) && drop(id); S.sel.delete(id); selUI(); return } if (v !== it.text || h) { if (h) it.h = h0; change([[id, { text: v, ...(h ? { h } : {}) }]]) } drawItem(id) }
+
+/* вигляд тексту: діє на вибрані нотатки або на ту, що зараз редагується */
+const noteSel = () => ed ? [S.items.get(ed.id)].filter(Boolean) : S.sel.size ? [...S.sel].map(i => S.items.get(i)).filter(Boolean) : [];
+let styling = null;
+function styleNotes(f, done = true) {
+  const L = noteSel().filter(i => i.type === 'note'); if (!L.length) return;
+  styling ||= new Map(L.map(i => [i.id, { bg: i.bg ?? null, tc: i.tc ?? null, ff: i.ff ?? null, fs: i.fs ?? 18, b: i.b ?? null, i: i.i ?? null, al: i.al ?? null, h: ed?.id === i.id ? ed.h0 : i.h }]));
+  for (const it of L) { Object.assign(it, typeof f === 'function' ? f(it) : f); const d = els.get(it.id)?.querySelector('.note'); if (!d) continue; noteLook(d, it); if (d.scrollHeight > d.clientHeight + 1) { it.h = d.scrollHeight; if (ed?.id === it.id) ed.h = it.h; place(it) } }
+  selBox(); textBar(); if (!done) return; const old = styling; styling = null;
+  const list = [...old].filter(([id]) => S.items.has(id)).map(([id, o]) => { const it = S.items.get(id), n = {}; for (const k in o) if ((it[k] ?? null) !== o[k]) n[k] = it[k] ?? null; for (const k in n) it[k] = o[k]; return [id, n] }).filter(x => Object.keys(x[1]).length);
+  if (!list.length) return; change(list); if (ed && old.has(ed.id)) { const it = S.items.get(ed.id); noteLook(ed.t, it); ed.h0 = it.h; ed.t.focus() }
+  const { bg, tc, ff, b, i, al } = L[0]; local.set('noteStyle', JSON.parse(JSON.stringify({ bg, tc: tc ?? undefined, ff: ff ?? undefined, b: b ?? undefined, i: i ?? undefined, al: al ?? undefined })));
+}
+const FONTS = ['Arial', 'Arial Black', 'Comic Sans MS', 'Courier New', 'Georgia', 'Impact', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'], SIZES = [12, 14, 18, 24, 32, 48, 64, 96, 144, 200];
+function textBar() {
+  const L = noteSel(), b = $('#txbar'), on = S.board && !S.ro && S.tool === 'select' && L.length && L.every(i => i.type === 'note') && !(op?.k === 'move' && op.mv); b.hidden = !on; if (!on) return; const it = L[0], q = k => b.querySelector(`[data-x=${k}]`);
+  const fn = q('font'); fn.firstChild.textContent = it.ff || 'Звичайний'; fn.firstChild.style.fontFamily = famOf(it.ff); q('size').textContent = Math.round(it.fs || 18); q('bold').classList.toggle('on', !!it.b); q('ital').classList.toggle('on', !!it.i);
+  const al = it.al || 'left', ab = q('align'); if (ab.dataset.al !== al) { ab.dataset.al = al; ab.innerHTML = ic('al_' + al) }
+  q('color').querySelector('i').style.background = hex(it.tc) ? it.tc : it.bg === 'none' ? '#ffffff' : '#1c1c1e'; const g = q('back').querySelector('i'); g.className = it.bg === 'none' ? 'nil' : ''; g.style.background = it.bg === 'none' ? '' : hex(it.bg) ? it.bg : '#ffd866';
+}
+async function fontList(btn) {
+  let all = FONTS; if (DESK && window.queryLocalFonts) try { all = [...new Set((await queryLocalFonts()).map(f => f.family))].sort((a, b) => a.localeCompare(b)) } catch { }
+  const row = f => `<button data-a="${esc(f)}" class="fnt" style="font-family:${esc(famOf(f))}">${esc(f)}</button>`;
+  pop(btn, (all.length > 12 ? '<input id="fontFind" type="search" placeholder="Знайти шрифт" autocomplete="off">' : '') + `<div id="fonts">${mb('', '', 'Звичайний')}${all.map(row).join('')}</div>`, f => styleNotes({ ff: f || null }));
+  const i = $('#fontFind'); if (i) i.oninput = () => { const v = i.value.trim().toLowerCase(); $$('#fonts .fnt').forEach(x => x.hidden = !x.dataset.a.toLowerCase().includes(v)) };
+}
+$('#txbar').onclick = e => {
+  const b = e.target.closest('[data-x]'); if (!b) return; const a = b.dataset.x, it = noteSel()[0]; if (!it) return;
+  if (a === 'font') fontList(b); if (a === 'bold') styleNotes({ b: !it.b }); if (a === 'ital') styleNotes({ i: !it.i }); if (a === 'align') styleNotes({ al: { left: 'center', center: 'right', right: 'left' }[it.al || 'left'] });
+  if (a === 'less' || a === 'more') styleNotes(n => ({ fs: Math.round(clamp((n.fs || 18) * (a === 'more' ? 1.12 : 1 / 1.12), 2, 4000) * 100) / 100 }));
+  if (a === 'size') pop(b, `<div class="szs">${SIZES.map(z => mb(z, '', String(z), Math.round(it.fs || 18) === z ? 'on' : '')).join('')}</div>`, z => styleNotes({ fs: +z }));
+  if (a === 'color') picker(b, it.tc || '#1c1c1e', (c, d) => styleNotes({ tc: c }, d)); if (a === 'back') picker(b, it.bg === 'none' ? '#ffffff' : it.bg, (c, d) => styleNotes({ bg: c }, d), 'Без підложки');
+};
+// панель тексту не забирає курсор у нотатки
+for (const q of ['#txbar', '#pop']) { $(q).addEventListener('mousedown', e => { if (!e.target.matches('input')) e.preventDefault() }); $(q).addEventListener('pointerdown', () => { keepEd = true; setTimeout(() => keepEd = false, 0) }) }
+
+/* ============ дублювання ============ */
+async function copyFileOf(id, name) { if (DESK) return (await DESK.call('copy', id, name || 'ref')).id; const r = await fetch(src(id)); if (!r.ok) throw 0; const b = await r.blob(); return up(b, b.type.split(';')[0], name) }
+let duping = false;
+async function duplicate(ids) {
+  const L = ids.map(i => S.items.get(i)).filter(i => i && !i.tmp); if (!L.length || S.ro || duping) return; duping = true; const board = S.board, d = 28 / S.cam.z;
+  try {
+    if (L.some(i => i.a)) toast('Дублюю…', 60000); let z = topZ(); const made = [], ink = [];
+    for (const o of L.sort((a, b) => (a.z || 0) - (b.z || 0))) { // файл копіюється: дубль житиме, навіть якщо оригінал видалити назавжди
+      const n = { ...bare(o), id: uid(), x: o.x + d, y: o.y + d, z: z++, at: Date.now() }; for (const k of ['a', 'th', 'po']) if (o[k]) n[k] = await copyFileOf(o[k], o.name); made.push(n);
+      for (const s of strokes) if (s.a === o.id) ink.push({ ...s, id: uid(), a: n.id });
+    }
+    $('#toast').classList.remove('on'); if (S.board !== board) { for (const n of made) write(`boards/${board}/items/${n.id}`, 'set', bare(n)); return }
+    act(() => { made.forEach(put); ink.forEach(addStroke) }, () => { ink.forEach(s => dropStroke(s.id)); made.forEach(n => drop(n.id)) }); setTool('select'); S.sel = new Set(made.map(n => n.id)); selUI(); usage();
+  } catch (x) { console.error(x); toast('Не вдалося продублювати: ' + (x?.message || 'перевір, чи файл на місці'), 6000) } finally { duping = false }
+}
+
+/* ============ музика ============ */
+const au = new Audio(), playing = { id: null, it: null };
+const audioMark = id => { const el = els.get(id); if (!el) return; const on = playing.id === id, f = on && au.duration ? au.currentTime / au.duration : 0; const b = el.querySelector('.pl'); if (!b) return; const s = on && !au.paused ? 'pause' : 'play'; if (b._s !== s) { b._s = s; b.innerHTML = s === 'play' ? ic('play') : '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>' } const w = el.querySelectorAll('.wave i'), n = Math.round(f * w.length); w.forEach((x, i) => x.classList.toggle('p', i < n)) };
+function toggleAudio(id) { if (playing.id !== id) { const it = S.items.get(id); if (!it?.a && !it?.loc) return; const old = playing.id; playing.id = id; playing.it = it; au.src = it.loc || src(it.a); if (old) audioMark(old); au.play().catch(() => toast('Цей файл не вдалося відтворити')) } else au.paused ? au.play().catch(() => { }) : au.pause() }
+function seekAudio(id, f) { if (playing.id !== id) return toggleAudio(id); if (au.duration) au.currentTime = clamp(f, 0, 1) * au.duration }
+function stopAudio() { au.pause(); au.removeAttribute('src'); playing.id = playing.it = null; $('#player').hidden = true }
+function playerUI() { const p = $('#player'); if (!playing.id) return; if (p.hidden || p.dataset.id !== playing.id) { p.dataset.id = playing.id; p.hidden = false; p.innerHTML = `<div class="t"><button class="ib" id="pT" aria-label="Пуск або пауза"></button><span>${esc(playing.it.name)}</span><button class="ib" id="pX" aria-label="Закрити програвач">${ic('close')}</button></div><input type="range" id="pS" min="0" max="1000" value="0" aria-label="Позиція">`; $('#pT').onclick = () => au.paused ? au.play() : au.pause(); $('#pX').onclick = () => { const i = playing.id; stopAudio(); audioMark(i) }; $('#pS').oninput = e => { if (au.duration) au.currentTime = e.target.value / 1000 * au.duration } } const s = au.paused ? 'play' : 'pause', b = $('#pT'); if (b.dataset.s !== s) { b.dataset.s = s; b.innerHTML = ic(s) } if (document.activeElement !== $('#pS') || !au.paused) $('#pS').value = au.duration ? au.currentTime / au.duration * 1000 : 0; audioMark(playing.id) }
+['play', 'pause', 'timeupdate', 'ended'].forEach(k => au.addEventListener(k, playerUI));
+
+/* ============ перегляд на весь екран ============ */
+const slides = $('#slides'), V = { L: [], i: -1, muted: local.get('muted', false), rate: 1 };
+function openViewer(id) {
+  const it = S.items.get(id); V.L = [...S.items.values()].filter(i => i.type === it.type && (i.a || i.loc)).sort((a, b) => Math.abs(a.y - b.y) > Math.min(a.h, b.h) / 2 ? a.y - b.y : a.x - b.x); V.i = -1; const n = V.L.indexOf(it); if (n < 0) return;
+  $('#viewer').hidden = false; $('#vCtl').hidden = it.type !== 'video'; slides.innerHTML = V.L.map(() => '<div class="sl"></div>').join(''); slides.style.scrollBehavior = 'auto'; slides.scrollLeft = n * slides.clientWidth; show(n); media(); $('#vSave').hidden = !downloads; $('#vClose').focus({ preventScroll: true });
+}
+const vid = () => slides.children[V.i]?.querySelector('video');
+function show(n) {
+  if (n === V.i || !V.L[n]) return; V.i = n;
+  [...slides.children].forEach((d, i) => { const it = V.L[i], near = Math.abs(i - n) < 2; if (near && !d.firstChild) { const m = document.createElement(it.type === 'video' ? 'video' : 'img'); m.className = `${it.flip ? 'flip' : ''} ${it.gray ? 'gray' : ''}`; if (it.type === 'video') { m.loop = true; m.playsInline = true; m.setAttribute('playsinline', ''); m.preload = 'auto'; if (it.po) m.poster = src(it.po); m.ontimeupdate = m.onplay = m.onpause = m.onloadedmetadata = () => m === vid() && ctl() } m.src = it.loc || src(it.a); d.append(m) } if (!near && d.firstChild) { d.firstChild.removeAttribute('src'); d.firstChild.load?.(); d.textContent = '' } if (i !== n) d.querySelector('video')?.pause() });
+  const it = V.L[n]; $('#vName').textContent = `${it.name || 'Без назви'} · ${n + 1} з ${V.L.length}`; $('#vPrev').hidden = !n; $('#vNext').hidden = n === V.L.length - 1;
+  const v = vid(); if (v) { v.currentTime = 0; v.playbackRate = V.rate; v.muted = V.muted; if (!V.muted) au.pause(); v.play().catch(() => { v.muted = true; v.play().catch(() => { }); ctl() }); ctl() }
+}
+const vgo = d => { const n = clamp(V.i + d, 0, V.L.length - 1); slides.scrollTo({ left: n * slides.clientWidth, behavior: 'smooth' }) };
+slides.onscroll = () => { if (!$('#viewer').hidden && slides.clientWidth) show(Math.round(slides.scrollLeft / slides.clientWidth)) };
+addEventListener('resize', () => { if (!$('#viewer').hidden) slides.scrollLeft = V.i * slides.clientWidth });
+let seeking = false;
+function ctl() { const v = vid(); if (!v) return; const p = $('#vPlay'), s = v.paused ? 'play' : 'pause'; if (p.dataset.s !== s) { p.dataset.s = s; p.innerHTML = ic(s) } $('#vMute').innerHTML = ic(v.muted ? 'mute' : 'sound'); if (!seeking) $('#vSeek').value = v.duration ? v.currentTime / v.duration * 1000 : 0; $('#vTime').textContent = `${mmss(v.currentTime)} / ${mmss(v.duration)}`; $('#vRate').textContent = V.rate + '×' }
+const vToggle = () => { const v = vid(); v && (v.paused ? v.play().catch(() => { }) : v.pause()) }, vStep = d => { const v = vid(); if (v) { v.pause(); v.currentTime = clamp(v.currentTime + d / 24, 0, v.duration || 0) } }, vMute = () => { const v = vid(); if (v) { v.muted = V.muted = !v.muted; local.set('muted', V.muted); if (!v.muted) au.pause(); ctl() } };
+function closeViewer() { $('#viewer').hidden = true; slides.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load() }); slides.textContent = ''; media() }
+$('#vClose').onclick = closeViewer; $('#vPrev').onclick = () => vgo(-1); $('#vNext').onclick = () => vgo(1); $('#vPlay').onclick = vToggle; $('#vB').onclick = () => vStep(-1); $('#vF').onclick = () => vStep(1); $('#vMute').onclick = vMute; $('#vSave').onclick = () => saveFile(V.L[V.i]); $('#vCopy').onclick = () => copyItems([V.L[V.i]]);
+$('#vRate').onclick = () => { const r = [1, .5, .25, 2]; V.rate = r[(r.indexOf(V.rate) + 1) % 4]; const v = vid(); if (v) v.playbackRate = V.rate; ctl() };
+$('#vSeek').oninput = e => { seeking = true; const v = vid(); if (v?.duration) v.currentTime = e.target.value / 1000 * v.duration }; $('#vSeek').onchange = () => { seeking = false };
+let vd = null; slides.onpointerdown = e => { vd = { x: e.clientX, y: e.clientY, l: slides.scrollLeft, m: e.pointerType === 'mouse' }; if (vd.m) { slides.setPointerCapture(e.pointerId); slides.style.scrollSnapType = 'none' } };
+slides.onpointermove = e => { if (vd?.m && e.buttons) slides.scrollLeft = vd.l - (e.clientX - vd.x) };
+slides.onpointercancel = () => { vd = null; slides.style.scrollSnapType = '' };
+slides.onpointerup = e => { if (!vd) return; const dx = e.clientX - vd.x, m = vd.m, base = Math.round(vd.l / slides.clientWidth); vd = null; if (Math.abs(dx) < 6) { slides.style.scrollSnapType = ''; return vToggle() } if (m) { const n = clamp(base + (Math.abs(dx) > 50 ? -Math.sign(dx) : 0), 0, V.L.length - 1); slides.scrollTo({ left: n * slides.clientWidth, behavior: 'smooth' }); setTimeout(() => slides.style.scrollSnapType = '', 450) } };
+
+/* ============ додавання файлів ============ */
+const MAX = DESK ? Infinity : 32 * 1048576, EXT = { image: /\.(png|jpe?g|jfif|gif|webp|svg|avif|heic|heif|bmp|tiff?)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi)$/i, audio: /\.(mp3|m4a|aac|wav|flac|ogg|opus|oga|aiff?)$/i };
+const kindOf = f => /^(image|video|audio)\//.exec(f.type)?.[1] || Object.keys(EXT).find(k => EXT[k].test(f.name)) || null;
+const uploads = []; let upN = 0;
+async function addFiles(list, px = W / 2, py = H / 2, from = '', spots = null) {
+  if (!S.board || S.ro) return; const purs = list.filter(isPur); if (purs.length) { list = list.filter(f => !isPur(f)); await importPur(purs, S.board); if (!list.length) return } const good = list.filter(kindOf); if (good.length < list.length) toast('Додаю лише картинки, відео й музику'); if (!good.length) return;
+  if (db && !assets) return toast('У тебе немає прав додавати файли на цю дошку. Попроси доступ редактора.', 6000);
+  const board = S.board, o = toW(px, py), k = Math.min(3, .8 / S.cam.z) || 1, cols = Math.ceil(Math.sqrt(good.length * 1.4)), HT = 340 * k; let x = o.x, y = o.y, rh = 0, n = 0; const made = [];
+  for (const f of good) {
+    const type = kindOf(f), url = URL.createObjectURL(f); const it = { id: uid(), type, name: f.name || 'Без назви', x, y, w: 0, h: 0, z: S.board === board ? topZ() : Date.now() % 1e6, at: Date.now(), tmp: true, loc: url }; if (from) it.src = from; let poster = null;
+    if (type === 'audio') { it.w = 340 * k; it.h = 104 * k }
+    else { const m = await probe(type, url); const a = m ? m.w / m.h : 16 / 9; it.h = type === 'image' && m && m.h < 340 && good.length === 1 ? m.h * k : HT; it.w = it.h * a; if (m) { it.nw = m.w; it.nh = m.h; if (m.dur) it.dur = m.dur; poster = m.poster } else if (type === 'image') { it.err = 'Браузер не може відкрити цей формат'; it.loc = null } }
+    if (good.length === 1) { it.x -= it.w / 2; it.y -= it.h / 2 } else { if (n && n % cols === 0) { x = o.x; y += rh + 14 * k; rh = 0; it.x = x; it.y = y } x += it.w + 14 * k; rh = Math.max(rh, it.h); n++ }
+    const sp = spots?.[good.indexOf(f)]; if (sp) { const a = it.w / it.h || 1; it.w = Math.min(sp.w, sp.h * a); it.h = it.w / a; it.x = sp.x + (sp.w - it.w) / 2; it.y = sp.y + (sp.h - it.h) / 2; it.z = sp.z; if (sp.flip) it.flip = true }
+    pend.set(it.id, { board, it, f, poster }); made.push(it); if (S.board === board) { S.items.set(it.id, it); drawItem(it.id); later() }
+    if (!it.err) { uploads.push(it.id); upPump() }
+  }
+  if (S.board === board && good.length > 1) fit(made);
+}
+/* ============ імпорт із PureRef ============ */
+const isPur = f => /\.pur$/i.test(f.name);
+async function importPur(list, board = null) {
+  if (S.ro) return; if (db && !assets) return toast('У тебе немає прав додавати файли. Попроси доступ редактора.', 6000);
+  const parent = curFolder();
+  for (const f of list) {
+    toast(`Читаю «${f.name}»…`, 60000); await wait(50); let r;
+    try { r = await readPur(f) } catch (x) { console.error(x); toast(`Не вдалося прочитати «${f.name}»`, 7000); continue }
+    if (!r.pics.length) { $('#toast').classList.remove('on'); await ask({ title: 'У файлі немає картинок', text: r.lost ? 'Ця сцена зберігає лише посилання на картинки, а не самі картинки. У PureRef вибери Save → Export → All images і перетягни отриману папку на дошку.' : 'Не зміг дістати картинки. У PureRef збережи сцену через Save as із типом Legacy PureRef scene і спробуй ще раз.', ok: 'Зрозуміло' }); continue }
+    if (!board || S.board !== board) { const n = board && S.nodes.get(board) || addNode('board', parent, f.name.replace(/\.pur$/i, '')); go('board', n.id); for (let i = 0; i < 50 && !loaded; i++) await wait(100) }
+    let spots = null;
+    if (r.placed) {
+      const b = bounds(r.pics.map(p => p.box)), have = S.items.size ? bounds([...S.items.values()]) : null, dx = (have ? have.x + have.w + 200 : 0) - b.x, dy = (have ? have.y : 0) - b.y, z0 = topZ(), ord = r.pics.map((p, i) => i).sort((i, j) => (r.pics[i].z || 0) - (r.pics[j].z || 0)), rank = []; ord.forEach((i, n) => rank[i] = n);
+      spots = r.pics.map((p, i) => ({ ...p.box, x: p.box.x + dx, y: p.box.y + dy, flip: p.flip, z: z0 + rank[i] }));
+      for (const t of r.texts) if (t.text.trim()) { const fs = clamp(16 * t.k, 4, 4000), L = t.text.split('\n'); put({ id: uid(), type: 'note', text: t.text, x: t.x + dx, y: t.y + dy, w: Math.min(34, Math.max(...L.map(l => l.length)) + 2) * fs * .6 + 28, h: L.reduce((s, l) => s + Math.ceil((l.length + 1) / 32), 0) * fs * 1.35 + 28, fs, bg: '#ffd866', z: z0 + r.pics.length }) }
+    }
+    toast(`${r.pics.length} ${plural(r.pics.length, 'картинка', 'картинки', 'картинок')} з «${f.name}»${r.lost ? `. Ще ${r.lost} були лише посиланнями, їх у файлі немає` : ''}`, 6000);
+    await addFiles(r.pics.map(p => p.file), W / 2, H / 2, '', spots);
+  }
+}
+$('#fromPur').onclick = () => { purTo = null; $('#purFile').click() };
+let purTo = null; $('#purFile').onchange = e => { const ok = [...e.target.files].filter(isPur), to = purTo; purTo = null; e.target.value = ''; if (ok.length) importPur(ok, to); else toast('Потрібен файл .pur') };
+function probe(type, url) {
+  return new Promise(res => {
+    const t = setTimeout(() => res(null), 12000), done = v => { clearTimeout(t); res(v) };
+    if (type === 'image') { const i = new Image(); i.onload = () => done({ w: i.naturalWidth || 400, h: i.naturalHeight || 400 }); i.onerror = () => done(null); i.src = url; return }
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.onerror = () => done(null);
+    v.onloadeddata = () => { if (!v.videoWidth) return done(null); v.onseeked = () => { const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas'); c.width = v.videoWidth * k; c.height = v.videoHeight * k; const r = { w: v.videoWidth, h: v.videoHeight, dur: v.duration }; try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => { r.poster = b; done(r); v.removeAttribute('src'); v.load() }, 'image/jpeg', .8) } catch { done(r) } }; v.currentTime = Math.min(.1, (v.duration || 1) / 2) }; v.src = url; v.load();
+  });
+}
+let mbun; const lib = () => mbun ||= import(DESK ? './mediabunny.min.mjs' : 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs').catch(e => { mbun = null; throw e });
+/* перепаковує в MP4: музику (сховище приймає лише картинки й відео), .mov, завеликі відео */
+async function toMp4(f, type, tick) {
+  const M = await lib(), input = new M.Input({ source: new M.BlobSource(f), formats: M.ALL_FORMATS }), output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
+  const dur = await input.computeDuration(), at = await input.getPrimaryAudioTrack(), vt = type === 'video' ? await input.getPrimaryVideoTrack() : null; if (!at && !vt) throw { say: 'Не можу прочитати цей файл' };
+  const enc = at && !['aac', 'mp3', 'opus', 'flac'].includes(at.codec) ? (await M.canEncodeAudio('aac') ? 'aac' : 'opus') : null, big = f.size > MAX * .96;
+  const audio = big || enc ? { codec: enc || (await M.canEncodeAudio('aac') ? 'aac' : 'opus'), bitrate: type === 'audio' ? Math.min(192000, 28e6 * 8 / dur) : 128000 } : {}; let video = { discard: true };
+  if (vt) { if (big) { const br = 27e6 * 8 / dur - 130000; if (br < 350000) throw { say: `Відео задовге для ліміту 32 МБ (${mmss(dur)}). Обріж його й спробуй ще раз.` }; const long = Math.max(vt.displayWidth, vt.displayHeight), k = Math.min(1, (br > 4e6 ? 1920 : br > 1.5e6 ? 1280 : 854) / long); video = { codec: 'avc', bitrate: Math.min(br, 8e6), width: Math.round(vt.displayWidth * k / 2) * 2, height: Math.round(vt.displayHeight * k / 2) * 2, fit: 'fill' } } else video = vt.codec === 'avc' ? {} : { codec: 'avc', bitrate: 6e6 } }
+  const c = await M.Conversion.init({ input, output, video, audio, showWarnings: false }); if (!c.isValid || !output.target || vt && !c.utilizedTracks.includes(vt)) throw { say: 'Браузер не вміє перетворити цей формат. Збережи файл як MP4 або MP3.' };
+  c.onProgress = tick; await c.execute(); return { blob: new Blob([output.target.buffer], { type: 'video/mp4' }), dur, w: vt?.displayWidth, h: vt?.displayHeight };
+}
+async function shrink(url, max, type, q = .85) { const i = new Image(); i.src = url; await i.decode(); const k = Math.min(1, max / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, i.naturalWidth * k); c.height = Math.max(1, i.naturalHeight * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return new Promise(r => c.toBlob(r, type, q)) }
+const tuneLen = u => new Promise(r => { const a = new Audio(); a.onloadedmetadata = () => r(isFinite(a.duration) ? a.duration : 0); a.onerror = () => r(0); a.src = u });
+async function peaks(f) { if (f.size > 25e6) return null; const A = window.OfflineAudioContext || window.webkitOfflineAudioContext, b = await new A(1, 1, 22050).decodeAudioData(await f.arrayBuffer()), d = b.getChannelData(0), N = 48, s = Math.floor(d.length / N), o = []; for (let i = 0; i < N; i++) { let m = 0; for (let j = 0; j < s; j += 40) m = Math.max(m, Math.abs(d[i * s + j])); o.push(m) } const t = Math.max(...o) || 1; return { pk: o.map(v => Math.round(v / t * 100) / 100), dur: b.duration } }
+async function up(blob, type, name) { if (!assets) { const id = 'mem' + uid(); blobs.set(id, URL.createObjectURL(blob)); return id } for (let n = 0; ; n++) try { const r = await assets.upload(blob, DESK ? { type, name } : { type }); if (!DESK) blobs.set(r.id, URL.createObjectURL(blob)); return r.id } catch (x) { if (n || !['store_unavailable', 'rate_limited'].includes(x?.code)) throw x; await wait(x.code === 'rate_limited' ? 12000 : 1500) } }
+let paused = false;
+function upPump() { while (!paused && upN < 2 && uploads.length) { upN++; sendUp(uploads.shift()).finally(() => { upN--; upPump(); status(); if (!upN) usage() }) } status() }
+async function sendUp(id) {
+  const P = pend.get(id); if (!P) return; const { it, f } = P; const show = () => { if (S.board === P.board && S.items.has(id)) drawItem(id) };
+  try {
+    let blob = f, type = f.type === 'image/jpg' || f.type === 'image/pjpeg' ? 'image/jpeg' : f.type; const tick = p => { P.p = p; status() };
+    if (it.type === 'image') {
+      if (!type && /\.(jpe?g|jfif)$/i.test(f.name)) type = 'image/jpeg'; if (!type && /\.(png|gif|webp)$/i.test(f.name)) type = 'image/' + f.name.split('.').pop().toLowerCase(); if (!type && /\.svg$/i.test(f.name)) type = 'image/svg+xml';
+      if (!(DESK ? /^image\/(png|jpeg|gif|webp|svg\+xml|avif|bmp)$/ : /^image\/(png|jpeg|gif|webp|svg\+xml)$/).test(type) || (blob.size > MAX && type !== 'image/gif')) { blob = await shrink(it.loc, 8000, 'image/jpeg', .92); type = 'image/jpeg' }
+      if (!it.th && Math.max(it.nw, it.nh) > 1500 && !/gif|svg/.test(type)) { const t = await shrink(it.loc, 1000, 'image/webp').catch(() => null); if (t?.type === 'image/webp') it.th = await up(t, 'image/webp', it.name + ' mini'); else if (type === 'image/jpeg') it.th = await up(await shrink(it.loc, 1000, 'image/jpeg'), 'image/jpeg', it.name + ' mini') }
+    }
+    if (it.type === 'video' && (DESK ? !it.nw : !/^video\/(mp4|webm)$/.test(type) || blob.size > MAX)) { const r = await toMp4(f, 'video', tick); blob = r.blob; type = 'video/mp4'; if (!P.poster) { const u = URL.createObjectURL(blob), m = await probe('video', u); if (m) { P.poster = m.poster; it.nw = m.w; it.nh = m.h; it.dur = m.dur; it.w = it.h * m.w / m.h } it.loc = u } }
+    if (it.type === 'audio') { const k = await peaks(f).catch(() => null); if (k) Object.assign(it, k); if (DESK && !it.dur) it.dur = await tuneLen(it.loc); if (!(DESK && it.dur)) { const r = await toMp4(f, 'audio', tick); blob = r.blob; type = 'video/mp4'; it.dur ||= r.dur } const nm = it.name.replace(/\.\w{2,5}$/, ''); it.name = nm }
+    if (blob.size > MAX) throw { say: 'Файл більший за 32 МБ' };
+    if (P.poster && !it.po) it.po = await up(P.poster, 'image/jpeg', it.name + ' mini');
+    it.a = await up(blob, type, f.name || it.name); it.ct = type || it.type + '/' + it.a.split('.').pop(); if (!pend.has(id)) return; // видалили під час завантаження
+    pend.delete(id); delete it.tmp; delete it.err; delete it.loc; write(`boards/${P.board}/items/${id}`, 'set', bare(it)); show();
+    if (S.board === P.board) { U.push({ redo: () => put(it), undo: () => drop(id) }); hist(); later(); cover() }
+  } catch (x) { if (x?.code === 'rate_limited') { uploads.unshift(id); paused = true; return } console.error(x); it.err = x?.say || ({ quota_or_state: 'Сховище заповнене. Видали зайве й очисти кошик.', too_large: 'Файл завеликий: ліміт 32 МБ', unsupported_type: x?.message }[x?.code]) || 'Не вдалося завантажити'; show() }
+}
+function retry(id) { const P = pend.get(id); if (!P) return; delete P.it.err; drawItem(id); uploads.push(id); upPump() }
+$('#again').onclick = () => { paused = false; for (const [id, P] of pend) if (P.it.err) { delete P.it.err; if (S.board === P.board) drawItem(id); uploads.push(id) } upPump() };
+const gb = b => b >= 1073741824 ? (b / 1073741824).toFixed(1).replace('.0', '').replace('.', ',') + ' ГБ' : Math.round(b / 1048576) + ' МБ';
+async function usage() { try { const u = (await assets?.list())?.usage; if (u && DESK) S.use = gb(u.bytes) + (u.free ? ` · вільно ${gb(u.free)}` : ''); else if (u) S.use = `${(u.bytes / 1048576).toFixed(0)} МБ із ${u.maxBytes >= 1073741824 ? (u.maxBytes / 1073741824).toFixed(1).replace('.0', '') + ' ГБ' : (u.maxBytes / 1048576).toFixed(0) + ' МБ'}` } catch { } status() }
+function status() { const n = uploads.length + upN, P = [...pend.values()].find(p => p.p > 0 && p.p < 1 && !p.it.err); const bad = [...pend.values()].filter(p => p.it.err).length, rb = $('#again'); rb.hidden = !(paused || !n && bad); rb.lastChild.textContent = paused ? 'Продовжити завантаження' : `Повторити невдалі: ${bad}`; $('#status').textContent = S.gone && !S.lost && !n ? `Немає файлів для рефів: ${S.gone}. Drive ще качає їх або їх прибрали з папки` : S.lost ? (DESK.web ? 'Немає зв’язку з Drive. Зміни збережуться самі' : 'Папки Lethe не видно. Запусти Google Drive, зміни збережуться самі') : paused ? `Хмара просить паузу. Залишилось: ${n}. Не закривай вікно.` : n ? `Завантажую: ${n}${P ? ` · готую ${Math.round(P.p * 100)}%` : ''}` : !db && ready ? 'Без хмари: зникне після закриття' : failed ? 'Є незбережені зміни' : Q.size ? 'Зберігаю…' : S.use ? `Збережено · ${S.use}` : ready ? (DESK ? 'Збережено' : 'Збережено в хмарі') : '' }
+addEventListener('beforeunload', e => { if (uploads.length + upN || Q.size) e.preventDefault() });
+
+function addLink(url, title, px = W / 2, py = H / 2) { const o = toW(px, py), k = Math.min(3, .8 / S.cam.z), it = { id: uid(), type: 'link', url, title: (title || '').slice(0, 200) || decodeURIComponent(url.replace(/^https?:\/\/(www\.)?/, '').split('?')[0]).slice(0, 120), x: o.x - 170 * k, y: o.y - 45 * k, w: 340 * k, h: 92 * k, z: topZ() }; act(() => put(it), () => drop(it.id)); toast(/instagram|pinterest|pin\.it|tiktok|youtu|vimeo|x\.com|twitter/.test(host(url)) ? `${host(url)} віддав лише посилання. Щоб ролик грав тут, збережи його файлом і кинь на дошку.` : 'Додано посилання', 7000) }
+async function entries(items) { const out = [], walk = async e => { if (e.isFile) out.push(await new Promise((r, j) => e.file(r, j))); else if (e.isDirectory) { const rd = e.createReader(); for (let L; (L = await new Promise((r, j) => rd.readEntries(r, j))).length;) for (const x of L) await walk(x) } }; for (const e of items) await walk(e).catch(() => { }); return out }
+const isUrl = s => /^https?:\/\/\S+$/i.test(s);
+let dragN = 0; const hasExt = e => !dragNode && [...(e.dataTransfer?.types || [])].some(t => /Files|uri-list|text/.test(t));
+addEventListener('dragenter', e => { if (hasExt(e)) { dragN++; $('#dropper').hidden = false; e.preventDefault() } });
+addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('#dropper').hidden = true } });
+addEventListener('dragover', e => { if (hasExt(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } });
+addEventListener('drop', async e => {
+  if (e.target.matches?.('input,textarea')) return; e.preventDefault(); dragN = 0; $('#dropper').hidden = true; $$('.drop').forEach(x => x.classList.remove('drop')); if (dragNode) return dropNode(e);
+  const dt = e.dataTransfer, dirs = [...dt.items].map(i => i.kind === 'file' && i.webkitGetAsEntry?.()).filter(x => x?.isDirectory), plain = [...dt.files], html = dt.getData('text/html'), text = dt.getData('text/plain').trim(), uri = (dt.getData('text/uri-list') || (isUrl(text) ? text : '')).split('\n').find(l => isUrl(l.trim()))?.trim() || '';
+  const nd = e.target.closest?.('.nd[data-k=board]'); const okf = f => kindOf(f) || isPur(f); let fs = plain.filter(okf); if (dirs.length) fs = [...fs, ...(await entries(dirs)).filter(okf)];
+  if (!S.board && !nd && fs.length && fs.every(isPur)) return importPur(fs);
+  if (nd && nd.dataset.n !== S.board) { go('board', nd.dataset.n); await wait(400) } if (!S.board) return toast('Спершу відкрий дошку, а тоді кидай на неї файли');
+  const r = stage.getBoundingClientRect(), ins = !nd, x = ins ? clamp(e.clientX - r.left, 0, W) : W / 2, y = ins ? clamp(e.clientY - r.top, 0, H) : H / 2;
+  take({ fs, any: plain.length, html, text, uri }, x, y);
+});
+function take({ fs, any, html, text, uri }, x, y) {
+  if (S.ro) return; const doc = html ? new DOMParser().parseFromString(html, 'text/html') : null, img = doc?.querySelector('img');
+  if (fs.length) return addFiles(fs, x, y, uri); if (any && !uri) return toast('Додаю лише картинки, відео й музику');
+  const m = /^data:(image\/[\w+.-]+);base64,(.+)$/s.exec(img?.getAttribute('src') || ''); if (m) return addFiles([new File([Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))], (img.alt || 'image').slice(0, 60), { type: m[1] })], x, y, uri);
+  if (DESK && uri) { const alt = img?.alt || '', L = [img?.src, uri].filter(u => u && isUrl(u)); toast('Дістаю картинку…', 20000); (async () => { for (const u of L) { const g = await DESK.call('grab', u).catch(() => null); if (g) { $('#toast').classList.remove('on'); return addFiles([new File([g.data], (alt || g.name).slice(0, 80), { type: g.type })], x, y, uri) } } addLink(uri, alt || doc?.querySelector('a')?.textContent.trim(), x, y) })(); return }
+  if (uri) return addLink(uri, img?.alt || doc?.querySelector('a')?.textContent.trim(), x, y); if (text) newNote(x, y, text);
+}
+addEventListener('paste', e => { if (e.target.matches?.('input,textarea') || !S.board || !$('#viewer').hidden) return; e.preventDefault(); const d = e.clipboardData, text = d.getData('text/plain').trim(), p = mouse || { x: W / 2, y: H / 2 }; take({ fs: [...d.files].filter(kindOf), any: d.files.length, html: d.getData('text/html'), text, uri: isUrl(text) ? text : '' }, p.x, p.y) });
+$('#file').onchange = e => { addFiles([...e.target.files]); e.target.value = '' };
+
+/* ============ інструменти ============ */
+function setTool(t) { if (op) cancelOp(); if (ed) commitNote(); S.tool = t; $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); const d = t === 'brush' || t === 'eraser'; stage.classList.toggle('draw', d || t === 'note'); $('#sliders').hidden = !d; $('#sOp').hidden = $('#dot').hidden = t === 'eraser'; if (t !== 'select') S.sel.clear(); sliders(); if (S.board) selUI() }
+$('#tools').addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (!b) return; if (b.dataset.tool === 'brush' && S.tool === 'brush') return brushes(b); setTool(b.dataset.tool) });
+const TYPES = [['p', 'Олівець', 'Товщина від натиску'], ['l', 'Лінер', 'Рівна лінія'], ['m', 'Маркер', 'Широкий і прозорий']];
+const brushes = b => pop(b, '<b class="h">Пензлі</b>' + TYPES.map(([t, n]) => mb(t, t === brush.t ? 'check' : 'brush', n, t === brush.t ? 'on' : '')).join(''), t => { brush.t = t; local.set('brush', brush) });
+$('#dot').onclick = e => brushes(e.currentTarget);
+const l2s = f => Math.round(10 ** (f * 2.3) * 10) / 10, s2l = s => Math.log10(s) / 2.3;
+function sliders() { const set = (el, f) => { el.firstChild.style.bottom = `calc(8px + (100% - 16px)*${clamp(f, 0, 1)})`; el.setAttribute('aria-valuenow', Math.round(f * 100)) }; set($('#sSize'), s2l(size())); set($('#sOp'), brush.op); $('#color').style.background = brush.c }
+function vslide(el, get, set) {
+  const upd = f => { set(clamp(f, 0, 1)); sliders(); const b = $('#bubble'), d = size() * (brush.t === 'm' && S.tool !== 'eraser' ? 4 : 1); b.hidden = false; b.innerHTML = `<i style="width:${d}px;height:${d}px;background:${S.tool === 'eraser' ? '#eee' : brush.c};opacity:${alpha()}"></i><em>${el.id === 'sSize' ? size() + ' px' : Math.round(brush.op * 100) + '%'}</em>` };
+  const mv = e => { const r = el.getBoundingClientRect(); upd(1 - (e.clientY - r.top - 8) / (r.height - 16)) }, end = () => { $('#bubble').hidden = true; local.set('brush', brush) };
+  el.onpointerdown = e => { el.setPointerCapture(e.pointerId); mv(e) }; el.onpointermove = e => { if (el.hasPointerCapture(e.pointerId)) mv(e) }; el.onpointerup = el.onpointercancel = end; el.onkeydown = e => { const d = { ArrowUp: .03, ArrowDown: -.03 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); upd(get() + d); end() } };
+}
+const setSize = f => { const s = Math.max(1, l2s(f)); S.tool === 'eraser' ? brush.esize = s : brush.size = s };
+vslide($('#sSize'), () => s2l(size()), setSize); vslide($('#sOp'), () => brush.op, f => brush.op = Math.max(.05, Math.round(f * 100) / 100));
+/* колір */
+const hsv2 = (h, s, v) => { const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0') }; return '#' + f(5) + f(3) + f(1) };
+const toHsv = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255), v = Math.max(r, g, b), d = v - Math.min(r, g, b); return [d ? 60 * ((v === r ? (g - b) / d + 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4) % 6) : 0, v ? d / v : 0, v] };
+/* спільне вікно кольору: малює під кнопкою, set(колір, true) — коли вибір завершено */
+function picker(btn, cur, set, clear) {
+  let col = /^#[0-9a-f]{6}$/i.test(cur) ? cur : '#ffffff', [h, s, v] = toHsv(col); const rec = local.get('recent', []), base = ['#ffffff', '#1c1c1e', '#ff4d3d', '#ff9500', '#ffd866', '#30d158', '#2f8cff', '#bf5af2'];
+  pop(btn, `<div style="padding:7px"><div class="sv"><i></i></div><div class="hue"><i></i></div><div class="sw">${[...base, ...rec].map(c => `<button data-a="${esc(c)}" data-keep="1" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('')}</div></div>${clear ? mb('none', 'close', clear) : ''}`, c => { if (c === 'none') return set('none', true); col = c;[h, s, v] = toHsv(c); draw(); set(col, true) });
+  const sv = $('#pop .sv'), hu = $('#pop .hue');
+  const draw = () => { sv.style.background = `linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,transparent),hsl(${h} 100% 50%)`; sv.firstChild.style.cssText = `left:${s * 100}%;top:${(1 - v) * 100}%;background:${col}`; hu.firstChild.style.cssText = `left:${h / 3.6}%;background:hsl(${h} 100% 50%)` };
+  const grab = (el, f) => { const m = x => { const r = el.getBoundingClientRect(); f(clamp((x.clientX - r.left) / r.width, 0, 1), clamp((x.clientY - r.top) / r.height, 0, 1)); col = hsv2(h, s, v); draw(); set(col, false) }; el.onpointerdown = x => { x.preventDefault(); el.setPointerCapture(x.pointerId); m(x) }; el.onpointermove = x => el.hasPointerCapture(x.pointerId) && m(x); el.onpointerup = el.onpointercancel = () => { local.set('recent', [col, ...rec.filter(c => c !== col)].slice(0, 8)); set(col, true) } };
+  grab(sv, (x, y) => { s = x; v = 1 - y }); grab(hu, x => h = Math.min(359.9, x * 360)); draw();
+}
+$('#color').onclick = e => picker(e.currentTarget, brush.c, c => { brush.c = c; $('#color').style.background = c; local.set('brush', brush); if (S.tool === 'select' || S.tool === 'note') setTool('brush') });
+$('#add').onclick = e => pop(e.currentTarget, mb('file', 'image', 'Фото, відео або музика') + mb('pur', 'board', 'Сцена PureRef (.pur)') + mb('link', 'link', 'Посилання') + mb('note', 'note', 'Нотатка'), async a => { if (a === 'pur') { purTo = S.board; $('#purFile').click() } if (a === 'file') $('#file').click(); if (a === 'note') newNote(W / 2 - 120, H / 2 - 75); if (a === 'link') { const u = await ask({ title: 'Посилання', value: '', ok: 'Додати' }); if (u) addLink(isUrl(u) ? u : 'https://' + u) } });
+$('#menu').onclick = e => pop(e.currentTarget, mb('pack', 'all', 'Розкласти все рівно') + mb('fit', 'full', 'Показати все') + mb('vids', 'video', 'Гортати відео') + mb('finger', S.finger ? 'check' : 'hand', 'Малювати пальцем', S.finger ? 'on' : '') + '<hr>' + mb('file', 'save', `Зберегти в проєкт (${/Mac/.test(navigator.platform) ? '⌘⇧C' : 'Ctrl+Shift+C'})`) + mb('ren', 'edit', 'Перейменувати дошку') + mb('wipe', 'eraser', 'Стерти весь малюнок', 'red'), async a => {
+  if (a === 'file') boardFile(S.board); if (a === 'pack') pack([...S.items.values()]); if (a === 'fit') fit(); if (a === 'finger') { S.finger = !S.finger; local.set('finger', S.finger); local.set('fingerSet', 1) }
+  if (a === 'vids') { const v = [...S.items.values()].find(i => i.type === 'video' && i.a); v ? openViewer(v.id) : toast('На цій дошці ще немає відео') }
+  if (a === 'ren') { const n = S.nodes.get(S.board), v = await ask({ title: 'Перейменувати', value: n.name }); if (v) setNode(n.id, { name: v }) }
+  if (a === 'wipe') { const all = [...S.ink.values()].map(c => ({ ...c })); if (all.length) act(() => { for (const c of [...S.ink.values()]) { S.ink.delete(c.id); saveChunk({ ...c, s: [] }) } chunk = null }, () => all.forEach(c => { const k = { ...c }; S.ink.set(c.id, k); saveChunk(k) })) }
+});
+const CYR = { й: 'Q', ц: 'W', у: 'E', к: 'R', е: 'T', н: 'Y', г: 'U', ш: 'I', щ: 'O', з: 'P', ф: 'A', і: 'S', ы: 'S', в: 'D', а: 'F', п: 'G', р: 'H', о: 'J', л: 'K', д: 'L', я: 'Z', ч: 'X', с: 'C', м: 'V', и: 'B', т: 'N', ь: 'M' };
+const codeOf = e => { if (e.code && e.code !== 'Unidentified') return e.code; const k = (e.key || '').toLowerCase(); return CYR[k] ? 'Key' + CYR[k] : /^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : { ' ': 'Space', '[': 'BracketLeft', ']': 'BracketRight', х: 'BracketLeft', ї: 'BracketRight', ',': 'Comma', '.': 'Period' }[k] || e.key };
+addEventListener('keydown', e => {
+  if (!$('#modal').hidden) { if (e.key === 'Escape') askDone?.(null); return } if (e.target.matches('input:not([type=range]),textarea')) { if (e.key === 'Escape') e.target.blur(); return }
+  const c = codeOf(e), m = e.ctrlKey || e.metaKey;
+  if (m && e.shiftKey && !e.altKey && c === 'KeyC' && S.board && !S.ro) { e.preventDefault(); if (!e.repeat && !filing) { filing = true; boardFile(S.board).finally(() => filing = false) } return }
+  if (m && c === 'KeyC' && !e.shiftKey && !e.altKey) { const L = $('#viewer').hidden ? [...S.sel].map(i => S.items.get(i)) : [V.L[V.i]]; if (S.board && L.length) { e.preventDefault(); copyItems(L) } return }
+  if (!$('#viewer').hidden) { const f = { Escape: closeViewer, ArrowLeft: () => vgo(-1), ArrowRight: () => vgo(1), Space: vToggle, Comma: () => vStep(-1), Period: () => vStep(1), KeyM: vMute }[c]; if (f) { e.preventDefault(); f() } return }
+  if (!S.board) return; if (c === 'Space' && !e.target.closest('button')) { space = true; stage.classList.add('pan'); e.preventDefault(); return } if (c === 'KeyF' && !m) return fit(S.sel.size ? [...S.sel].map(i => S.items.get(i)) : undefined); if (S.ro) return;
+  if (m) { if (c === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo() } if (c === 'KeyY') { e.preventDefault(); redo() } if (c === 'KeyD') { e.preventDefault(); if (!e.repeat) duplicate([...S.sel]) } if (c === 'KeyA') { e.preventDefault(); setTool('select'); S.sel = new Set(S.items.keys()); selUI() } return }
+  if (c === 'Delete' || c === 'Backspace') remove([...S.sel]); if (c === 'Escape') { S.sel.clear(); setTool('select') } if (c === 'Enter' && S.sel.size === 1) { const i = S.items.get([...S.sel][0]); if (i.type === 'note') { e.preventDefault(); editNote(i.id) } else if (i.type === 'image' || i.type === 'video') openViewer(i.id) }
+  const t = { KeyV: 'select', KeyB: 'brush', KeyE: 'eraser', KeyN: 'note' }[c]; if (t) setTool(t); if (c === 'BracketLeft' || c === 'BracketRight') { setSize(clamp(s2l(size()) + (c === 'BracketLeft' ? -.05 : .05), 0, 1)); sliders() }
+});
+addEventListener('keyup', e => { if (codeOf(e) === 'Space') { space = false; stage.classList.remove('pan') } });
+addEventListener('claude:export', e => { if (S.board) e.detail.setRows('#world', [...S.items.values()].map(i => ({ Назва: i.name || i.title || i.text || '', Тип: i.type, Посилання: i.url || i.src || '' }))) });
+
+/* ============ запуск ============ */
+async function icon() { const b = await (await fetch('app-icon.png')).blob(); return new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b) }) }
+/* файл дошки */
+let D = null, filing = false;
+async function boardFile(id) {
+  const n = S.nodes.get(id); if (!n) return;
+  if (DESK) { try { if (await DESK.call('saveBoard', n.name, id) === 'ok') toast(`Готово. Подвійний клік по файлу відкриє «${n.name}»`, 5000) } catch (x) { toast('Не вдалося зберегти файл: ' + (x?.message || ''), 7000) } return }
+  if (await BoardFile.can(D)) {
+    try {
+      if (await D.permissions.state('full-access') !== 'granted') {
+        if (!await ask({ title: 'Потрібен дозвіл', text: 'Щоб створити файл у твоїй папці й відкривати дошки з нього, Lethe потрібен повний доступ до комп’ютера. Далі Claude сам спитає про це. Апка пише лише файл дошки, який ти зберіг, і свою службову папку .leta.', ok: 'Далі' })) return;
+        const p = await D.permissions.request(['full-access']); if (p['full-access'] !== 'granted') return toast('Без дозволу файл не створити. Змінити рішення можна в дозволах програми.', 6000); watchFiles();
+      }
+      toast('Вибери папку проєкту у вікні збереження…', 8000); const r = await BoardFile.saveFile(D, n.name, id); $('#toast').classList.remove('on'); if (r === 'ok') toast(`Готово. Подвійний клік по файлу відкриє «${n.name}» у Lethe`, 6000);
+    } catch (x) { console.error(x); toast(x.message === 'NOAPP' ? 'Не знайшов встановлену Lethe на цьому комп’ютері. Перевстанови програму й спробуй ще раз.' : 'Не вдалося створити файл: ' + String(x.message).slice(0, 140), 9000) }
+    return;
+  }
+  if (!downloads) return toast('Тут не можна зберігати файли. Відкрий Lethe на комп’ютері.');
+  if (!await ask({ title: 'Файл-посилання', text: 'Тут можна зберегти файл, який відкриє цю дошку в браузері. Щоб файл запускав саму програму, збережи його з Lethe, встановленої на Windows або Mac.', ok: 'Зберегти' })) return;
+  try { await downloads.save(BoardFile.html(n.name, id)); toast('Збережено. Поклади файл у папку проєкту') } catch (x) { if (x?.code !== 'declined') toast('Не вдалося зберегти файл') }
+}
+function jump(id) { if (!$('#viewer').hidden) closeViewer(); const n = S.nodes.get(id); if (n && alive(n)) { if (S.board !== id) go('board', id) } else toast('Цієї дошки вже немає або вона в кошику', 6000) }
+let watching = false; function watchFiles() { if (watching) return; watching = true; $('#allow').hidden = true; local.set('files', 1); BoardFile.watch(D, id => { const t = setInterval(() => { if (ready) { clearInterval(t); jump(id) } }, 100) }) }
+const hashId = () => { const m = /^#b-([a-z0-9]+)$/.exec(location.hash); return m ? m[1] : null };
+addEventListener('hashchange', () => { const id = hashId(); if (ready && id && id !== S.board) jump(id) });
+const ICON_V = 'jar-5'; // зміни, коли міняється app-icon.png
+async function putIcon(d) {
+  for (let n = 0; n < 4; n++) {
+    try { const r = await d.app.dock.setIcon(await icon()); if (r?.written) { if (local.get('icon') !== ICON_V) { local.set('icon', ICON_V); setTimeout(() => toast('Іконку оновлено. Якщо на панелі завдань ще стара, відкріпи Lethe й закріпи знову.', 9000), 2500) } return } }
+    catch (x) { console.warn('icon', x) }
+    await wait(4000 * (n + 1));
+  }
+}
+async function desk() {
+  const d = await window.claude?.use('desktop').catch(() => null); if (!d) return;
+  D = d; if (d.fs && await BoardFile.can(d)) { const st = await d.permissions.state('full-access').catch(() => ''); if (st === 'granted') watchFiles(); else if (st === 'prompt' && local.get('files')) { const b = $('#allow'); b.hidden = false; b.onclick = () => d.permissions.request(['full-access']).then(p => p['full-access'] === 'granted' && watchFiles()).catch(() => { }) } }
+  if (d.window) { if (d.app) putIcon(d); const b = $('#pin'); const o = await d.window.getOptions().catch(() => null); if (!o) return; let on = !!o.applied?.alwaysOnTop; b.hidden = false; b.classList.toggle('on', on); b.onclick = () => d.window.setOptions({ ...o.options, alwaysOnTop: !on }).then(r => { on = !on; b.classList.toggle('on', on); if (r.applied === 'next_open') toast('Спрацює після перезапуску застосунку') }, () => toast('Система не дозволила тримати вікно поверх інших')) }
+  else if (d.install) { const b = $('#install'), s = await d.install.state(); if (s === 'available') { b.hidden = false; b.onclick = () => d.install.request().then(r => { if (r === 'installed') b.hidden = true }).catch(() => { }) } else if (s === 'installed' && d.install.open) { b.hidden = false; b.lastChild.textContent = 'Відкрити як застосунок'; b.onclick = () => d.install.open().catch(() => { }) } }
+}
+async function gone() { if (!S.board) { S.gone = 0; return status() } const L = [...S.items.values()].filter(i => !i.tmp && i.a), m = new Set(await DESK.call('missing', L.map(i => i.a)).catch(() => [])); S.gone = L.filter(i => m.has(i.a)).length; status() }
+function deskStart() {
+  setInterval(gone, 4000);
+  document.body.classList.add('desk'); $('#openFolder').hidden = false; $('#openFolder').onclick = () => DESK.call('folder'); $('#zipIn').hidden = false; $('#zipIn').onclick = () => $('#zipFile').click();
+  $('#zipFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importZip(f) };
+  const when = f => { const t = setInterval(() => { if (ready) { clearInterval(t); f() } }, 80) };
+  addEventListener('lethe-open', e => when(() => jump(e.detail))); DESK.opened.then(id => id && when(() => jump(id)));
+  addEventListener('lethe-state', e => { if ('lost' in e.detail) S.lost = e.detail.lost; if (e.detail.error) toast('Не вдалося записати на диск: ' + e.detail.error, 8000); status() });
+  // Drive докачав або прибрав файли: перемальовуємо лише рефи, яких це стосується
+  addEventListener('lethe-files', e => { const h = new Set([...e.detail.add, ...e.detail.gone]); for (const [id, it] of S.items) if (files(it).some(a => h.has(a))) { const el = els.get(id); if (el) { el._sig = ''; drawItem(id) } } if (!$('#gallery').hidden) drawGallery(); later(); clearTimeout(deskStart.t); deskStart.t = setTimeout(usage, 1500) });
+  if (!DESK.web) when(async () => { await wait(20000); const T = new Map(), off = bind('trash', T, () => { }); await wait(500); const old = Date.now() - 30 * 864e5; if (S.view.k !== 'trash' && ([...T.values()].some(t => t.at < old) || [...S.nodes.values()].some(n => n.trash && n.trash < old))) { trash = T; await purge(old) } off() });
+}
+/* ============ архів: перенесення з Lethe у Claude в окрему програму ============ */
+const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ c >>> 1 : c >>> 1; t[i] = c } return t })(), crc = u => { let c = ~0; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ c >>> 8; return ~c >>> 0 };
+async function zip(add) { // без стискання: картинки й відео вже стиснені
+  const parts = [], dir = []; let off = 0; await add(async (name, blob) => {
+    const c = crc(new Uint8Array(await blob.arrayBuffer())), n = new TextEncoder().encode(name), h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(12, 0x21, true); h.setUint32(14, c, true); h.setUint32(18, blob.size, true); h.setUint32(22, blob.size, true); h.setUint16(26, n.length, true); parts.push(h.buffer, n, blob);
+    const d = new DataView(new ArrayBuffer(46)); d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(8, 0x800, true); d.setUint16(14, 0x21, true); d.setUint32(16, c, true); d.setUint32(20, blob.size, true); d.setUint32(24, blob.size, true); d.setUint16(28, n.length, true); d.setUint32(42, off, true); dir.push(d.buffer, n); off += 30 + n.length + blob.size });
+  const D = new Blob(dir), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, dir.length / 2, true); e.setUint16(10, dir.length / 2, true); e.setUint32(12, D.size, true); e.setUint32(16, off, true); return new Blob([...parts, D, e.buffer], { type: 'application/zip' });
+}
+async function unzip(f) {
+  const t = new DataView(await f.slice(Math.max(0, f.size - 65557)).arrayBuffer()); let i = t.byteLength - 22; while (i >= 0 && t.getUint32(i, true) !== 0x06054b50) i--; if (i < 0) throw { say: 'Це не архів Lethe' };
+  const n = t.getUint16(i + 10, true), at = t.getUint32(i + 16, true), d = new DataView(await f.slice(at, at + t.getUint32(i + 12, true)).arrayBuffer()), out = new Map(); let p = 0;
+  for (let k = 0; k < n; k++) { if (d.getUint32(p, true) !== 0x02014b50 || d.getUint16(p + 10, true)) throw { say: 'Архів пошкоджений' }; const size = d.getUint32(p + 24, true), nl = d.getUint16(p + 28, true), xl = d.getUint16(p + 30, true) + d.getUint16(p + 32, true), o = d.getUint32(p + 42, true), name = new TextDecoder().decode(new Uint8Array(d.buffer, p + 46, nl)); const h = new DataView(await f.slice(o, o + 30).arrayBuffer()), s = o + 30 + h.getUint16(26, true) + h.getUint16(28, true); out.set(name, f.slice(s, s + size)); p += 46 + nl + xl }
+  return out;
+}
+async function exportAll() {
+  if (!db || !downloads) return toast('Тут архів зберегти не вийде. Відкрий Lethe на комп’ютері.'); if (uploads.length + upN || Q.size) return toast('Дочекайся, поки все збережеться, і спробуй ще раз');
+  if (!await ask({ title: 'Зібрати архів?', text: 'Усі дошки, рефи й малюнки складу в один файл. У програмі Lethe натисни «Перенести з архіву» й вибери його. Тут нічого не зміниться.', ok: 'Зібрати' })) return;
+  try {
+    const docs = {}, want = new Map(), take = it => { for (const k of ['a', 'th', 'po']) if (it?.[k]) want.set(it[k], it.name || 'ref') }, get = async c => { for (const d of (await db.collection(c).get()).docs) { const v = d.data(); docs[`${c}/${d.id}`] = v; if (/items$/.test(c)) take(v); if (c === 'trash') take(v.item) } };
+    toast('Збираю дошки…', 60000); await get('nodes'); await get('trash'); for (const n of S.nodes.values()) if (n.kind === 'board') { await get(`boards/${n.id}/items`); await get(`boards/${n.id}/ink`) }
+    let lost = 0, i = 0; const map = {}; const z = await zip(async add => {
+      for (const [id, name] of want) { toast(`Збираю файли: ${++i} з ${want.size}`, 60000); let b = null; for (let k = 0; k < 3 && !b; k++) { try { const r = await fetch('/_blob/' + encodeURIComponent(id)); if (r.ok) b = await r.blob(); else if (r.status === 404) break } catch { } if (!b) await wait(800) } if (!b) { lost++; continue } const f = 'files/' + id; map[id] = { f, type: b.type.split(';')[0], name }; await add(f, b) }
+      await add('lethe.json', new Blob([JSON.stringify({ app: 'lethe', v: 1, docs, files: map })])) });
+    await downloads.save({ filename: 'Lethe-архів.zip', data: z }); toast(lost ? `Архів готовий, але ${lost} файлів дістати не вдалося` : `Архів готовий: ${want.size} файлів`, 8000);
+  } catch (x) { console.error(x); toast(x?.code === 'declined' ? 'Збереження скасовано' : 'Не вдалося зібрати архів: ' + (x?.message || x?.code || ''), 7000) }
+}
+async function importZip(f) {
+  try {
+    const Z = await unzip(f), m = Z.get('lethe.json'); if (!m) throw { say: 'Це не архів Lethe' }; const J = JSON.parse(await m.text()); if (J.app !== 'lethe') throw { say: 'Це не архів Lethe' };
+    const ids = new Map(), move = async it => { const o = { ...it }; for (const k of ['a', 'th', 'po']) if (o[k]) { if (!ids.has(o[k])) { const q = J.files[o[k]], b = q && Z.get(q.f); ids.set(o[k], b ? await up(b, q.type, q.name + (k === 'a' ? '' : ' mini')) : null) } o[k] = ids.get(o[k]) } return o };
+    const fixed = new Set(); let mended = 0;
+    for (const [p, d] of Object.entries(J.docs)) { // запис уже є, а файл зник: повертаємо файл з архіву
+      const cur = DESK.get(p), tr = /^trash/.test(p), o = tr ? cur?.item : cur, q = tr ? d?.item : d; if (!cur || !o || !q || !(/\/items\//.test(p) || tr)) continue; fixed.add(p);
+      const lost = new Set(await DESK.call('missing', files(o))); if (!lost.size) continue; const only = {}; for (const k of ['a', 'th', 'po']) if (lost.has(o[k]) && q[k]) only[k] = q[k]; const got = await move(only), ok = Object.fromEntries(Object.entries(got).filter(e => e[1])); if (!Object.keys(ok).length) continue;
+      toast(`Повертаю файли: ${++mended}`, 60000); await db.doc(p).update(tr ? { item: { ...o, ...ok } } : ok) }
+    const E = Object.entries(J.docs).filter(([p, d]) => d && typeof d === 'object' && !DESK.has(p) && !fixed.has(p)).sort((a, b) => /^nodes/.test(a[0]) - /^nodes/.test(b[0])); let i = 0, n = 0; // дошки останніми, коли їхні рефи вже на місці
+    for (const [p, d] of E) { toast(`Переношу: ${++i} з ${E.length}`, 60000); let v = d; if (/\/items\//.test(p)) { v = await move(d); n++ } else if (/^trash/.test(p)) v = { ...d, item: await move(d.item || {}) }; else if (/^nodes/.test(p) && d.cov) v = { ...d, cov: d.cov.map(c => ids.get(c)).filter(Boolean) }; await db.doc(p).set(v) }
+    toast(mended ? `Повернуто файлів для рефів: ${mended}${n ? `, додано нових: ${n}` : ''}` : E.length ? `Перенесено рефів: ${n}` : 'Усе з цього архіву вже є', 7000); usage(); go('home', null);
+  } catch (x) { console.error(x); toast(x?.say || 'Не вдалося прочитати архів: ' + (x?.message || ''), 8000) }
+}
+$('#export').onclick = exportAll; if (DESK) $('#export').hidden = true;
+async function start() {
+  document.body.classList.toggle('nonav', innerWidth <= 820 || !local.get('nav', true)); hist(); sliders(); drawTree();
+  const use = n => window.claude ? window.claude.use(n).catch(() => null) : Promise.resolve(null), slow = setTimeout(() => $('#gallery').innerHTML = '<div class="empty"><b>Хмара ще не відповідає</b><p>Перевір інтернет і чи ти ввійшов у Claude. Архів відкриється сам, щойно з’явиться зв’язок.</p></div>', 10000);
+  let user;[db, assets, downloads, user] = await Promise.all(['db', 'assets', 'downloads', 'user'].map(use));
+  if (user && await user.can('data.write') === false) { S.ro = true; document.body.classList.add('ro') }
+  const go1 = () => { clearTimeout(slow); if (ready) return; ready = true; const h = hashId(), v = h && S.nodes.has(h) ? { k: 'board', id: h } : local.get('view', { k: 'home', id: null }); go(v.k, v.id && S.nodes.has(v.id) ? v.id : null); usage() };
+  if (DESK) deskStart();
+  bind('nodes', S.nodes, () => { if (ready) { clearTimeout(start.t); start.t = setTimeout(nodesChanged, 30) } }, go1); desk();
+}
+start();
+}
