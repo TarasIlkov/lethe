@@ -1,6 +1,6 @@
 'use strict';
 /* 1) інтерфейс Lethe працює й без мережі; 2) _blob/<файл> бере картинки й відео з кешу або з Google Drive */
-const V = 'shell-7fac60eaf1', SHELL = ['./', 'index.html', 'app.css', 'setup.css', 'web.css', 'app.js', 'pur.js', 'gdrive.js', 'shim.js', 'config.js', 'boardfile.js', 'leta-jar.svg', 'app-icon.png', 'manifest.webmanifest'], BASE = new URL('./', self.location).href;
+const V = 'shell-7b6d60cbc6', SHELL = ['./', 'index.html', 'app.css', 'setup.css', 'web.css', 'app.js', 'pur.js', 'gdrive.js', 'shim.js', 'config.js', 'boardfile.js', 'leta-jar.svg', 'app-icon.png', 'manifest.webmanifest'], BASE = new URL('./', self.location).href;
 const TYPE = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif', bmp: 'image/bmp', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/mp4', mkv: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', oga: 'audio/ogg' };
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('shell-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));

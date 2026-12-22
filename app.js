@@ -21,6 +21,7 @@ const I = {
   pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>', play: '<path d="M7 4.500v15l12.500-7.500z"/>', stepB: '<path d="M6 5v14M18 6l-8 6 8 6z"/>', stepF: '<path d="M18 5v14M6 6l8 6-8 6z"/>',
   sound: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', mute: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 10l4 4M20 10l-4 4"/>',
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', all: '<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/>',
+  cut: '<circle cx="6" cy="6.500" r="2.800"/><circle cx="6" cy="17.500" r="2.800"/><path d="M8.300 8.200 20 17M8.300 15.800 20 7"/>', paste: '<rect x="5" y="5" width="14" height="16" rx="2.500"/><path d="M9 5V3.500h6V5M12 10v6.500M9.500 14l2.500 2.500 2.500-2.500"/>',
   dup: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M14 11v6M11 14h6M16 8V6.500A2.500 2.500 0 0 0 13.500 4h-7A2.500 2.500 0 0 0 4 6.500v7A2.500 2.500 0 0 0 6.500 16H8"/>',
   al_left: '<path d="M4 6h16M4 10.500h10M4 15h16M4 19.500h10"/>', al_center: '<path d="M4 6h16M7 10.500h10M4 15h16M7 19.500h10"/>', al_right: '<path d="M4 6h16M10 10.500h10M4 15h16M10 19.500h10"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.500A2.500 2.500 0 0 0 13.500 4h-7A2.500 2.500 0 0 0 4 6.500v7A2.500 2.500 0 0 0 6.500 16H8"/>',
@@ -221,7 +222,7 @@ $('#gallery').onclick = async e => {
 const files = it => [it?.a, it?.th, it?.po].filter(Boolean);
 async function purge(old = 0) {
   if (!old && !await ask({ title: 'Очистити кошик?', text: 'Файли зникнуть назавжди на всіх пристроях.', ok: 'Видалити назавжди' })) return;
-  if (!old) toast('Очищаю…', 20000); let bad = 0; const due = at => !old || at < old;
+  if (!old) toast('Очищаю…', 20000); if (S.clip?.cut) S.clip = null; let bad = 0; const due = at => !old || at < old;
   const kill = async ids => { for (const id of ids) try { await assets?.delete(id) } catch { bad++ } };
   try {
     for (const t of [...trash.values()].filter(t => due(t.at))) { await kill(files(t.item)); trash.delete(t.id); write('trash/' + t.id, 'delete') }
@@ -398,7 +399,13 @@ function cancelOp() { const o = op; op = null; if (!o) return; if (o.k === 'draw
 const snapOld = () => [...S.sel].map(i => S.items.get(i)).filter(Boolean).map(i => [i.id, { x: i.x, y: i.y, w: i.w, h: i.h }]);
 stage.addEventListener('touchstart', e => { if (!e.target.closest('a,button,textarea,.ui')) e.preventDefault() }, { passive: false });
 stage.oncontextmenu = e => e.preventDefault();
-stage.onpointerdown = e => {
+/* довгий дотик пальцем або Pencil: меню під пальцем; якщо після цього потягнути, меню зникає і реф пересувається */
+let holdT; function hold(p, ex, ey) {
+  clearTimeout(holdT); if (p.type === 'mouse' || S.ro || S.tool !== 'select' || !op || !(op.k === 'move' || op.k === 'marq' || op.k === 'pan' && op.tap)) return; const o = op; o.hx = p.x; o.hy = p.y;
+  holdT = setTimeout(() => { const q = ptr.get(p.id); if (op !== o || o.mv || !q || Math.hypot(q.x - p.x, q.y - p.y) > 9) return; o.menu = true; $('#marq').hidden = true; if (o.k === 'move' && !S.sel.has(o.it)) S.sel = new Set([o.it]); else if (o.k !== 'move') S.sel.clear(); selUI(); $('#selbar').hidden = true; holdMenu(o.k === 'move' ? [...S.sel] : [], ex, ey, p) }, 480);
+}
+stage.onpointerdown = e => { down(e); if (op && op.id === e.pointerId) hold(ptr.get(e.pointerId), e.clientX, e.clientY); else clearTimeout(holdT) };
+const down = e => {
   if (e.target.closest('.ui,a,textarea')) return; commitNote();
   const p = xy(e); if (p.type === 'touch' && op?.k === 'draw' && op.pen) return; // долоня
   try { stage.setPointerCapture(e.pointerId) } catch { }
@@ -420,7 +427,7 @@ stage.onpointerdown = e => {
   if (p.type === 'touch') op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, tap: 1 }; else { if (!e.shiftKey) { S.sel.clear(); selUI() } op = { k: 'marq', id: p.id, w, keep: [...S.sel] } }
 };
 stage.onpointermove = e => {
-  const p = xy(e); if (p.type === 'mouse') mouse = p; if (!ptr.has(p.id)) return; ptr.set(p.id, p); if (!op) return;
+  const p = xy(e); if (p.type === 'mouse') mouse = p; if (!ptr.has(p.id)) return; ptr.set(p.id, p); if (!op) return; if (op.menu && op.id === p.id) { if (Math.hypot(p.x - op.hx, p.y - op.hy) < 14) return; op.menu = false; $('#pop').hidden = true }
   if (op.k === 'pinch') { const a = ptr.get(op.a), b = ptr.get(op.b); if (!a || !b) return; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; if (!op.mv && Math.abs(d - op.d) < 12 && Math.hypot(mx - op.mx, my - op.my) < 10) return; op.mv = 1; const z = clamp(op.cam.z * d / op.d, .02, 30), k = z / op.cam.z; S.cam = { z, x: mx - (op.mx - op.cam.x) * k, y: my - (op.my - op.cam.y) * k }; return view() }
   if (op.id !== p.id) return;
   if (op.k === 'draw') { const L = e.getCoalescedEvents?.() || []; (L.length ? L : [e]).forEach(c => { const q = xy(c); addPt(q.x, q.y, q.pr) }); return }
@@ -442,7 +449,7 @@ stage.onpointermove = e => {
 };
 const overBoard = e => { const n = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.closest?.('#nav'))?.closest('.nd'); return n?.dataset.k === 'board' && n.dataset.n !== S.board ? n : null };
 stage.onpointerup = stage.onpointercancel = e => {
-  const p = xy(e), had = ptr.delete(p.id); if (!had || !op) return; const o = op; stage.classList.remove('pan');
+  const p = xy(e), had = ptr.delete(p.id); clearTimeout(holdT); if (!had || !op) return; const o = op; stage.classList.remove('pan'); if (o.menu && o.id === p.id) { op = null; S.hold.clear(); return }
   if (o.k === 'pinch') { if ([...ptr.values()].some(q => q.type === 'touch')) { if (p.id === o.a || p.id === o.b) o.a = -1; return } op = null; if (!o.mv && Date.now() - o.t < 350 && !S.ro) { if (o.n === 2) { undo(); toast('Скасовано', 900) } else { redo(); toast('Повернуто', 900) } } return }
   if (o.id !== p.id) return; if (e.type === 'pointercancel') return cancelOp();
   if (o.k === 'draw') return endStroke(); op = null; S.hold.clear();
@@ -802,11 +809,34 @@ function picker(btn, cur, set, clear) {
   grab(sv, (x, y) => { s = x; v = 1 - y }); grab(hu, x => h = Math.min(359.9, x * 360)); draw();
 }
 $('#color').onclick = e => picker(e.currentTarget, brush.c, c => { brush.c = c; $('#color').style.background = c; local.set('brush', brush); if (S.tool === 'select' || S.tool === 'note') setTool('brush') });
-$('#add').onclick = e => pop(e.currentTarget, mb('file', 'image', 'Фото, відео або музика') + mb('pur', 'board', 'Сцена PureRef (.pur)') + (DESK?.web ? mb('paste', 'copy', 'Вставити скопійоване') : '') + mb('link', 'link', 'Посилання') + mb('note', 'note', 'Нотатка'), async a => { if (a === 'pur') { purTo = S.board; $('#purFile').click() } if (a === 'file') $('#file').click(); if (a === 'paste') pasteNow(); if (a === 'note') newNote(W / 2 - 120, H / 2 - 75); if (a === 'link') { const u = await ask({ title: 'Посилання', value: '', ok: 'Додати' }); if (u) take({ fs: [], uri: isUrl(u) ? u : 'https://' + u }, W / 2, H / 2) } });
-async function pasteNow() { // iPad без клавіатури
+$('#add').onclick = e => pop(e.currentTarget, mb('file', 'image', 'Фото, відео або музика') + mb('pur', 'board', 'Сцена PureRef (.pur)') + (DESK?.web ? mb('paste', 'paste', 'Вставити скопійоване') : '') + mb('link', 'link', 'Посилання') + mb('note', 'note', 'Нотатка'), async a => { if (a === 'pur') { purTo = S.board; $('#purFile').click() } if (a === 'file') $('#file').click(); if (a === 'paste') S.clip && !S.clip.old ? pasteClip() : pasteNow(); if (a === 'note') newNote(W / 2 - 120, H / 2 - 75); if (a === 'link') { const u = await ask({ title: 'Посилання', value: '', ok: 'Додати' }); if (u) take({ fs: [], uri: isUrl(u) ? u : 'https://' + u }, W / 2, H / 2) } });
+/* власний буфер: рефи цілком, разом із відео, музикою та малюнком на них */
+function toClip(ids, cut) {
+  const L = ids.map(i => S.items.get(i)).filter(i => i && !i.tmp); if (!L.length) return toast('Зачекай, поки реф завантажиться'); const set = new Set(L.map(i => i.id));
+  S.clip = { L: L.map(i => ({ ...bare(i), id: i.id })), ink: [...S.ink.values()].flatMap(c => c.s).filter(s => set.has(s.a)).map(s => ({ ...s })), board: S.board, cut, old: false }; const n = `${L.length} ${plural(L.length, 'реф', 'рефи', 'рефів')}`;
+  const sys = L.some(i => i.type !== 'audio') ? copyItems(L) : Promise.resolve(); if (cut) remove([...set]); sys.catch(() => { }).finally(() => toast(`${cut ? 'Вирізано' : 'Скопійовано'}: ${n}`, 1800));
+}
+const stale = () => { if (S.clip) S.clip.old = true }; addEventListener('blur', stale); document.addEventListener('visibilitychange', () => document.hidden && stale()); // в іншій програмі могли скопіювати щось новіше
+async function pasteClip(px = W / 2, py = H / 2) {
+  const c = S.clip; if (!c || !S.board || S.ro || duping) return; const board = S.board, o = toW(px, py), b = bounds(c.L), dx = o.x - b.x - b.w / 2, dy = o.y - b.y - b.h / 2, moving = c.cut; duping = true;
+  try {
+    if (DESK) { const m = await DESK.call('missing', c.L.flatMap(files)); if (m.length) { S.clip = null; return toast('Цих файлів уже немає. Скопіюй ще раз.', 5000) } }
+    let z = topZ(); const made = [], ids = new Map(); if (!moving && c.L.some(i => i.a)) toast('Вставляю…', 60000);
+    for (const i of [...c.L].sort((x, y) => (x.z || 0) - (y.z || 0))) { const n = { ...i, x: i.x + dx, y: i.y + dy, z: z++, at: Date.now() }; if (!moving) { n.id = uid(); for (const k of ['a', 'th', 'po']) if (i[k]) n[k] = await copyFileOf(i[k], i.name) } ids.set(i.id, n.id); made.push(n) }
+    if (S.board !== board) { for (const n of made) { write(`boards/${board}/items/${n.id}`, 'set', bare(n)); if (moving) { binned.delete(n.id); write('trash/' + n.id, 'delete') } } c.cut = false; return }
+    const ink = moving && c.board === board ? [] : c.ink.map(s => ({ ...s, id: uid(), a: ids.get(s.a) })); c.cut = false; $('#toast').classList.remove('on');
+    act(() => { made.forEach(put); ink.forEach(addStroke) }, () => { ink.forEach(s => dropStroke(s.id)); made.forEach(n => drop(n.id)) }); S.sel = new Set(made.map(n => n.id)); selUI(); usage();
+  } catch (x) { console.error(x); toast('Не вдалося вставити: ' + (x?.message || 'перевір зв’язок'), 6000) } finally { duping = false }
+}
+function holdMenu(ids, ex, ey, p) {
+  const c = S.clip, own = c && !c.old, n = c?.L.length, L = ids.map(i => S.items.get(i)).filter(Boolean), one = L.length === 1 ? L[0] : null;
+  const h = (L.length ? mb('copy', 'copy', 'Копіювати') + mb('cut', 'cut', 'Вирізати') : '') + (own ? mb('own', 'paste', n > 1 ? `Вставити (${n})` : 'Вставити') : mb('sys', 'paste', 'Вставити') + (c ? mb('own', 'paste', `Вставити з Lethe (${n})`) : '')) + (L.length ? '<hr>' + (one?.type === 'note' ? mb('edit', 'edit', 'Редагувати') : '') + mb('dup', 'dup', 'Дублювати') + mb('del', 'trash', 'Видалити', 'red') : '');
+  pop({ getBoundingClientRect: () => ({ left: ex, width: 0, top: ey - 22, bottom: ey + 22 }) }, h, a => { if (a === 'copy' || a === 'cut') toClip(ids, a === 'cut'); if (a === 'own') pasteClip(p.x, p.y); if (a === 'sys') pasteNow(p.x, p.y); if (a === 'edit') editNote(ids[0]); if (a === 'dup') duplicate(ids); if (a === 'del') remove(ids) });
+}
+async function pasteNow(px = W / 2, py = H / 2) { // iPad без клавіатури
   let L; try { L = await navigator.clipboard.read() } catch { return toast('Немає доступу до скопійованого. Натисни «Вставити», коли iPad запитає.', 5000) }
   const fs = [], get = async t => { for (const i of L) if (i.types.includes(t)) return (await i.getType(t)).text(); return '' }; for (const i of L) { const t = i.types.find(t => /^(image|video)\//.test(t)); if (t) fs.push(new File([await i.getType(t)], 'Вставлене', { type: t })) }
-  const text = (await get('text/plain')).trim(), html = await get('text/html'), uri = (await get('text/uri-list')).trim().split('\n')[0] || (isUrl(text) ? text : ''); if (!fs.length && !text && !uri && !html) return toast('Нічого не скопійовано'); take({ fs, html, text, uri }, W / 2, H / 2);
+  const text = (await get('text/plain')).trim(), html = await get('text/html'), uri = (await get('text/uri-list')).trim().split('\n')[0] || (isUrl(text) ? text : ''); if (!fs.length && !text && !uri && !html) return toast('Нічого не скопійовано'); take({ fs, html, text, uri }, px, py);
 }
 $('#menu').onclick = e => pop(e.currentTarget, mb('pack', 'all', 'Розкласти все рівно') + mb('fit', 'full', 'Показати все') + mb('vids', 'video', 'Гортати відео') + mb('finger', S.finger ? 'check' : 'hand', 'Малювати пальцем', S.finger ? 'on' : '') + '<hr>' + mb('file', 'save', `Зберегти в проєкт (${/Mac/.test(navigator.platform) ? '⌘⇧C' : 'Ctrl+Shift+C'})`) + mb('ren', 'edit', 'Перейменувати дошку') + mb('wipe', 'eraser', 'Стерти весь малюнок', 'red'), async a => {
   if (a === 'file') boardFile(S.board); if (a === 'pack') pack([...S.items.values()]); if (a === 'fit') fit(); if (a === 'finger') { S.finger = !S.finger; local.set('finger', S.finger); local.set('fingerSet', 1) }
