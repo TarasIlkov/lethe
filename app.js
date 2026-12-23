@@ -126,8 +126,8 @@ function drawTree() {
   $('#tree').innerHTML = h || `<p class="mute" style="padding:0 10px">${q ? 'Нічого не знайдено' : 'Тут будуть твої папки й дошки'}</p>`;
 }
 const alive = n => { for (let g = 0; n && g < 50; g++) { if (n.trash) return false; if (!n.parent) return true; n = S.nodes.get(n.parent) } return false };
-function addNode(kind, parent, name) {
-  const n = { id: uid(), kind, name, parent: parent || null, ord: Date.now() }; S.nodes.set(n.id, n); const { id, ...d } = n; write('nodes/' + id, 'set', d);
+function addNode(kind, parent, name, id0) {
+  const n = { id: id0 || uid(), kind, name, parent: parent || null, ord: Date.now() }; S.nodes.set(n.id, n); const { id, ...d } = n; write('nodes/' + id, 'set', d);
   if (parent) { open.add(parent); local.set('open', [...open]) } nodesChanged(); return n;
 }
 const setNode = (id, f) => { Object.assign(S.nodes.get(id), f); write('nodes/' + id, 'update', f); nodesChanged() };
@@ -136,10 +136,15 @@ async function create(kind, parent) {
   const name = await ask({ title: kind === 'folder' ? 'Нова папка' : 'Нова дошка', value: kind === 'folder' ? 'Нова папка' : 'Нова дошка', ok: 'Створити' }); if (!name) return;
   const n = addNode(kind, parent, name); if (kind === 'board') go('board', n.id);
 }
+/* рядок, за яким Claude знаходить дошку в папці Lethe */
+async function copyPath(id) {
+  const n = S.nodes.get(id); if (!DESK || !n) return; const web = `Google Drive › Lethe › data › items-${id}`, mk = async () => `Дошка Lethe «${n.name}»: ${DESK.web ? web : await DESK.call('where', id)}`;
+  try { if (DESK.web && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([`Дошка Lethe «${n.name}»: ${web}`], { type: 'text/plain' }) })]); else await navigator.clipboard.writeText(await mk()); if (S.clip) S.clip.old = true; toast(`Шлях до «${n.name}» скопійовано. Встав його в чат.`, 2500) } catch (x) { console.error(x); toast('Не вдалося скопіювати. Спробуй ще раз.') }
+}
 function nodeMenu(btn, id) {
   const n = S.nodes.get(id), f = n.kind === 'folder';
-  pop(btn, (f ? mb('b', 'plus', 'Нова дошка тут') + mb('f', 'folderPlus', 'Нова папка тут') + '<hr>' : '') + mb('r', 'edit', 'Перейменувати') + mb('m', 'move', 'Перемістити в…') + (f ? '' : mb('s', 'save', 'Зберегти файлом у проєкт')) + '<hr>' + mb('d', 'trash', 'У кошик', 'red'), async a => {
-    if (a === 's') boardFile(id); if (a === 'b') create('board', id); if (a === 'f') create('folder', id);
+  pop(btn, (f ? mb('b', 'plus', 'Нова дошка тут') + mb('f', 'folderPlus', 'Нова папка тут') + '<hr>' : '') + mb('r', 'edit', 'Перейменувати') + mb('m', 'move', 'Перемістити в…') + (f ? '' : (DESK ? mb('p', 'copy', 'Скопіювати шлях до дошки') : '') + mb('c', 'dup', 'Зробити копію дошки…') + mb('s', 'save', 'Зберегти файлом у проєкт')) + '<hr>' + mb('d', 'trash', 'У кошик', 'red'), async a => {
+    if (a === 'p') copyPath(id); if (a === 'c') boardCopy(id); if (a === 's') boardFile(id); if (a === 'b') create('board', id); if (a === 'f') create('folder', id);
     if (a === 'r') { const v = await ask({ title: 'Перейменувати', value: n.name }); if (v) setNode(id, { name: v }) }
     if (a === 'm') pickNode(btn, 'folder', id, p => setNode(id, { parent: p || null }));
     if (a === 'd') { setNode(id, { trash: Date.now() }); if (S.view.id && !alive(S.nodes.get(S.view.id) || {})) go('home', null); toast('Перенесено в кошик') }
@@ -540,7 +545,7 @@ async function copyItems(L) {
 
 /* ============ нотатки ============ */
 let ed = null, keepEd = false;
-function newNote(px, py, text = '') { const w = toW(px, py), k = 1 / S.cam.z, it = { id: uid(), type: 'note', x: w.x, y: w.y, w: 240 * k, h: 150 * k, fs: 18 * k, bg: '#ffd866', ...local.get('noteStyle', {}), text, z: topZ() }; act(() => put(it), () => drop(it.id)); setTool('select'); S.sel = new Set([it.id]); selUI(); if (!text) editNote(it.id) }
+function newNote(px, py, text = '') { const w = toW(px, py), fs = 20, long = text.length > 200, it = { id: uid(), type: 'note', x: w.x, y: w.y, w: long ? 720 : 270, h: 165, fs, /* розмір не залежить від наближення */ bg: '#ffd866', ...local.get('noteStyle', {}), text, z: topZ() }; act(() => put(it), () => drop(it.id)); setTool('select'); S.sel = new Set([it.id]); selUI(); if (!text) return editNote(it.id); const d = els.get(it.id)?.querySelector('.note'); if (d && d.scrollHeight > d.clientHeight + 1) { it.h = d.scrollHeight; place(it); write(ipath(it.id), 'update', { h: it.h }); selUI() } }
 function editNote(id) { commitNote(); const it = S.items.get(id), el = els.get(id); if (!it || !el) return; const t = document.createElement('textarea'); t.className = 'note'; t.id = 'noteText'; t.setAttribute('aria-label', 'Текст нотатки'); t.value = it.text || ''; noteLook(t, it); el.replaceChildren(t); S.hold.add(id); ed = { id, t, h0: it.h }; t.focus(); t.setSelectionRange(t.value.length, t.value.length); selUI(); t.oninput = () => { clearTimeout(ed.save); const E = ed, bd = S.board; ed.save = setTimeout(() => { if (ed === E && S.board === bd && t.value.trim()) write(ipath(id), 'update', { text: t.value }) }, 700); if (t.scrollHeight > t.clientHeight) { it.h = t.scrollHeight; ed.h = it.h; place(it); selBox() } }; t.onblur = () => { if (keepEd || document.activeElement?.id === 'fontFind') return; commitNote() } }
 function commitNote() { if (!ed) return; const { id, t, h, h0, save } = ed; clearTimeout(save); ed = null; S.hold.delete(id); const it = S.items.get(id), v = t.value; t.remove(); if (!it) return; els.get(id)._sig = ''; if (!v.trim()) { S.items.has(id) && drop(id); S.sel.delete(id); selUI(); return } if (v !== it.text || h) { if (h) it.h = h0; change([[id, { text: v, ...(h ? { h } : {}) }]]) } drawItem(id) }
 
@@ -778,7 +783,7 @@ function take({ fs, any, html, text, uri }, x, y) {
   if (DESK && uri) { const alt = img?.alt || '', L = [img?.src, uri].filter(u => u && isUrl(u)); toast('Дістаю картинку…', 20000); (async () => { for (const u of L) { const g = await DESK.call('grab', u).catch(() => null); if (g) { $('#toast').classList.remove('on'); return addFiles([new File([g.data], (alt || g.name).slice(0, 80), { type: g.type })], x, y, uri) } } addLink(uri, alt || doc?.querySelector('a')?.textContent.trim(), x, y) })(); return }
   if (uri) return addLink(uri, img?.alt || doc?.querySelector('a')?.textContent.trim(), x, y); if (text) newNote(x, y, text);
 }
-addEventListener('paste', e => { if (e.target.matches?.('input,textarea') || !S.board || !$('#viewer').hidden) return; e.preventDefault(); const d = e.clipboardData, text = d.getData('text/plain').trim(), p = mouse || { x: W / 2, y: H / 2 }; take({ fs: [...d.files].filter(kindOf), any: d.files.length, html: d.getData('text/html'), text, uri: isUrl(text) ? text : '' }, p.x, p.y) });
+addEventListener('paste', e => { if (e.target.matches?.('input,textarea') || !S.board || !$('#viewer').hidden) return; e.preventDefault(); const d = e.clipboardData, text = d.getData('text/plain').trim(), p = mouse || { x: W / 2, y: H / 2 }; const own = S.clip, T = { fs: [...d.files].filter(kindOf), any: d.files.length, html: d.getData('text/html'), text, uri: isUrl(text) ? text : '' }; if (own?.sig && DESK && !DESK.web) DESK.call('sig').catch(() => null).then(s => s === own.sig ? pasteClip(p.x, p.y) : take(T, p.x, p.y)); else take(T, p.x, p.y) });
 $('#file').onchange = e => { addFiles([...e.target.files]); e.target.value = '' };
 
 /* ============ інструменти ============ */
@@ -814,7 +819,7 @@ $('#add').onclick = e => pop(e.currentTarget, mb('file', 'image', 'Фото, в�
 function toClip(ids, cut) {
   const L = ids.map(i => S.items.get(i)).filter(i => i && !i.tmp); if (!L.length) return toast('Зачекай, поки реф завантажиться'); const set = new Set(L.map(i => i.id));
   S.clip = { L: L.map(i => ({ ...bare(i), id: i.id })), ink: [...S.ink.values()].flatMap(c => c.s).filter(s => set.has(s.a)).map(s => ({ ...s })), board: S.board, cut, old: false }; const n = `${L.length} ${plural(L.length, 'реф', 'рефи', 'рефів')}`;
-  const sys = L.some(i => i.type !== 'audio') ? copyItems(L) : Promise.resolve(); if (cut) remove([...set]); sys.catch(() => { }).finally(() => toast(`${cut ? 'Вирізано' : 'Скопійовано'}: ${n}`, 1800));
+  const sys = L.some(i => i.type !== 'audio') ? copyItems(L) : Promise.resolve(); if (cut) remove([...set]); const clip = S.clip; sys.catch(() => { }).finally(async () => { if (DESK && !DESK.web) clip.sig = await DESK.call('sig').catch(() => null); toast(`${cut ? 'Вирізано' : 'Скопійовано'}: ${n}`, 1800) });
 }
 const stale = () => { if (S.clip) S.clip.old = true }; addEventListener('blur', stale); document.addEventListener('visibilitychange', () => document.hidden && stale()); // в іншій програмі могли скопіювати щось новіше
 async function pasteClip(px = W / 2, py = H / 2) {
@@ -838,22 +843,22 @@ async function pasteNow(px = W / 2, py = H / 2) { // iPad без клавіат�
   const fs = [], get = async t => { for (const i of L) if (i.types.includes(t)) return (await i.getType(t)).text(); return '' }; for (const i of L) { const t = i.types.find(t => /^(image|video)\//.test(t)); if (t) fs.push(new File([await i.getType(t)], 'Вставлене', { type: t })) }
   const text = (await get('text/plain')).trim(), html = await get('text/html'), uri = (await get('text/uri-list')).trim().split('\n')[0] || (isUrl(text) ? text : ''); if (!fs.length && !text && !uri && !html) return toast('Нічого не скопійовано'); take({ fs, html, text, uri }, px, py);
 }
-$('#menu').onclick = e => pop(e.currentTarget, mb('pack', 'all', 'Розкласти все рівно') + mb('fit', 'full', 'Показати все') + mb('vids', 'video', 'Гортати відео') + mb('finger', S.finger ? 'check' : 'hand', 'Малювати пальцем', S.finger ? 'on' : '') + '<hr>' + mb('file', 'save', `Зберегти в проєкт (${/Mac/.test(navigator.platform) ? '⌘⇧C' : 'Ctrl+Shift+C'})`) + mb('ren', 'edit', 'Перейменувати дошку') + mb('wipe', 'eraser', 'Стерти весь малюнок', 'red'), async a => {
-  if (a === 'file') boardFile(S.board); if (a === 'pack') pack([...S.items.values()]); if (a === 'fit') fit(); if (a === 'finger') { S.finger = !S.finger; local.set('finger', S.finger); local.set('fingerSet', 1) }
+$('#menu').onclick = e => pop(e.currentTarget, mb('pack', 'all', 'Розкласти все рівно') + mb('fit', 'full', 'Показати все') + mb('vids', 'video', 'Гортати відео') + mb('finger', S.finger ? 'check' : 'hand', 'Малювати пальцем', S.finger ? 'on' : '') + '<hr>' + (DESK ? mb('path', 'copy', 'Скопіювати шлях до дошки') : '') + mb('dup', 'dup', `Нова копія дошки (${/Mac/.test(navigator.platform) ? '⌘⇧S' : 'Ctrl+Shift+S'})`) + mb('file', 'save', `Зберегти в проєкт (${/Mac/.test(navigator.platform) ? '⌘⇧C' : 'Ctrl+Shift+C'})`) + mb('ren', 'edit', 'Перейменувати дошку') + mb('wipe', 'eraser', 'Стерти весь малюнок', 'red'), async a => {
+  if (a === 'path') copyPath(S.board); if (a === 'dup') boardCopy(S.board); if (a === 'file') boardFile(S.board); if (a === 'pack') pack([...S.items.values()]); if (a === 'fit') fit(); if (a === 'finger') { S.finger = !S.finger; local.set('finger', S.finger); local.set('fingerSet', 1) }
   if (a === 'vids') { const v = [...S.items.values()].find(i => i.type === 'video' && i.a); v ? openViewer(v.id) : toast('На цій дошці ще немає відео') }
   if (a === 'ren') { const n = S.nodes.get(S.board), v = await ask({ title: 'Перейменувати', value: n.name }); if (v) setNode(n.id, { name: v }) }
   if (a === 'wipe') { const all = [...S.ink.values()].map(c => ({ ...c })); if (all.length) act(() => { for (const c of [...S.ink.values()]) { S.ink.delete(c.id); saveChunk({ ...c, s: [] }) } chunk = null }, () => all.forEach(c => { const k = { ...c }; S.ink.set(c.id, k); saveChunk(k) })) }
 });
 const CYR = { й: 'Q', ц: 'W', у: 'E', к: 'R', е: 'T', н: 'Y', г: 'U', ш: 'I', щ: 'O', з: 'P', ф: 'A', і: 'S', ы: 'S', в: 'D', а: 'F', п: 'G', р: 'H', о: 'J', л: 'K', д: 'L', я: 'Z', ч: 'X', с: 'C', м: 'V', и: 'B', т: 'N', ь: 'M' };
-const codeOf = e => { if (e.code && e.code !== 'Unidentified') return e.code; const k = (e.key || '').toLowerCase(); return CYR[k] ? 'Key' + CYR[k] : /^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : { ' ': 'Space', '[': 'BracketLeft', ']': 'BracketRight', х: 'BracketLeft', ї: 'BracketRight', ',': 'Comma', '.': 'Period' }[k] || e.key };
+const codeOf = e => { if (e.code && e.code !== 'Unidentified') return e.code; if (e.keyCode >= 65 && e.keyCode <= 90) return 'Key' + String.fromCharCode(e.keyCode); const k = (e.key || '').toLowerCase(); return CYR[k] ? 'Key' + CYR[k] : /^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : { ' ': 'Space', '[': 'BracketLeft', ']': 'BracketRight', х: 'BracketLeft', ї: 'BracketRight', ',': 'Comma', '.': 'Period' }[k] || e.key };
 addEventListener('keydown', e => {
-  if (!$('#modal').hidden) { if (e.key === 'Escape') askDone?.(null); return } if (e.target.matches('input:not([type=range]),textarea')) { if (e.key === 'Escape') e.target.blur(); return }
-  const c = codeOf(e), m = e.ctrlKey || e.metaKey;
+  if (!$('#modal').hidden) { if (e.key === 'Escape') askDone?.(null); return } const c = codeOf(e), m = e.ctrlKey || e.metaKey, file = m && e.shiftKey && !e.altKey && (c === 'KeyS' || c === 'KeyC') && S.board && !S.ro; if (file) commitNote(); if (!file && e.target.matches('input:not([type=range]),textarea')) { if (e.key === 'Escape') e.target.blur(); return }
   if (m && e.shiftKey && !e.altKey && c === 'KeyC' && S.board && !S.ro) { e.preventDefault(); if (!e.repeat && !filing) { filing = true; boardFile(S.board).finally(() => filing = false) } return }
-  if (m && c === 'KeyC' && !e.shiftKey && !e.altKey) { const L = $('#viewer').hidden ? [...S.sel].map(i => S.items.get(i)) : [V.L[V.i]]; if (S.board && L.length) { e.preventDefault(); copyItems(L) } return }
+  if (m && e.shiftKey && !e.altKey && c === 'KeyS' && S.board && !S.ro) { e.preventDefault(); if (!e.repeat) boardCopy(S.board); return }
+  if (m && c === 'KeyC' && !e.shiftKey && !e.altKey) { const L = $('#viewer').hidden ? [...S.sel].map(i => S.items.get(i)) : [V.L[V.i]]; if (S.board && L.length) { e.preventDefault(); if (e.repeat) return; $('#viewer').hidden && !S.ro ? toClip([...S.sel]) : copyItems(L) } else if (S.board && DESK && !String(getSelection())) { e.preventDefault(); if (!e.repeat) copyPath(S.board) } return }
   if (!$('#viewer').hidden) { const f = { Escape: closeViewer, ArrowLeft: () => vgo(-1), ArrowRight: () => vgo(1), Space: vToggle, Comma: () => vStep(-1), Period: () => vStep(1), KeyM: vMute }[c]; if (f) { e.preventDefault(); f() } return }
   if (!S.board) return; if (c === 'Space' && !e.target.closest('button')) { space = true; stage.classList.add('pan'); e.preventDefault(); return } if (c === 'KeyF' && !m) return fit(S.sel.size ? [...S.sel].map(i => S.items.get(i)) : undefined); if (S.ro) return;
-  if (m) { if (c === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo() } if (c === 'KeyY') { e.preventDefault(); redo() } if (c === 'KeyD') { e.preventDefault(); if (!e.repeat) duplicate([...S.sel]) } if (c === 'KeyA') { e.preventDefault(); setTool('select'); S.sel = new Set(S.items.keys()); selUI() } return }
+  if (m) { if (c === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo() } if (c === 'KeyY') { e.preventDefault(); redo() } if (c === 'KeyD') { e.preventDefault(); if (!e.repeat) duplicate([...S.sel]) } if (c === 'KeyX' && S.sel.size) { e.preventDefault(); if (!e.repeat) toClip([...S.sel], true) } if (c === 'KeyV' && !e.shiftKey && S.clip && !S.clip.old) { e.preventDefault(); const p = mouse || { x: W / 2, y: H / 2 }; if (!e.repeat) pasteClip(p.x, p.y) } if (c === 'KeyA') { e.preventDefault(); setTool('select'); S.sel = new Set(S.items.keys()); selUI() } return }
   if (c === 'Delete' || c === 'Backspace') remove([...S.sel]); if (c === 'Escape') { S.sel.clear(); setTool('select') } if (c === 'Enter' && S.sel.size === 1) { const i = S.items.get([...S.sel][0]); if (i.type === 'note') { e.preventDefault(); editNote(i.id) } else if (i.type === 'image' || i.type === 'video') openViewer(i.id) }
   const t = { KeyV: 'select', KeyB: 'brush', KeyE: 'eraser', KeyN: 'note' }[c]; if (t) setTool(t); if (c === 'BracketLeft' || c === 'BracketRight') { setSize(clamp(s2l(size()) + (c === 'BracketLeft' ? -.05 : .05), 0, 1)); sliders() }
 });
@@ -864,9 +869,23 @@ addEventListener('claude:export', e => { if (S.board) e.detail.setRows('#world',
 async function icon() { const b = await (await fetch('app-icon.png')).blob(); return new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b) }) }
 /* файл дошки */
 let D = null, filing = false;
+/* нова дошка з цієї: файл у папці на комп’ютері, дошка в Lethe, назва однакова */
+let copying = false;
+async function boardCopy(id) {
+  const n = S.nodes.get(id); if (!n || n.kind !== 'board' || copying) return; commitNote(); copying = true; const to = uid(), made = []; let name;
+  try {
+    if (DESK && !DESK.web) name = (await DESK.call('saveBoard', n.name + ' копія', to, true))?.name; else name = await ask({ title: 'Нова копія дошки', value: n.name + ' копія', ok: 'Створити' }); if (!name) return;
+    const read = async c => (await db.collection(`boards/${id}/${c}`).get()).docs.map(d => [d.id, d.data()]), I = await read('items'), K = await read('ink'), map = new Map(), ids = new Map(I.map(([i]) => [i, uid()])), F = [...new Map(I.flatMap(([, d]) => files(d).map(f => [f, d.name]))).entries()]; let i = 0, done = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => { while (i < F.length) { const [f, nm] = F[i++]; const g = await copyFileOf(f, nm); map.set(f, g); made.push(g); if (F.length > 8) toast(`Копіюю файли: ${++done} з ${F.length}`, 60000) } }));
+    addNode('board', n.parent, name, to); setNode(to, { n: I.length, cov: (n.cov || []).map(f => map.get(f)).filter(Boolean) });
+    for (const [k, d] of I) { const x = { ...d, at: Date.now() }; for (const f of ['a', 'th', 'po']) if (d[f]) x[f] = map.get(d[f]); write(`boards/${to}/items/${ids.get(k)}`, 'set', x) }
+    for (const [, d] of K) write(`boards/${to}/ink/${uid()}`, 'set', { s: (d.s || []).map(s => ({ ...s, id: uid(), ...(s.a ? { a: ids.get(s.a) || s.a } : {}) })) });
+    made.length = 0; if (S.board === id) local.set('cam.' + to, S.cam); else if (local.get('cam.' + id, null)) local.set('cam.' + to, local.get('cam.' + id, null)); go('board', to); toast(`Створено «${name}»`, 4000); usage();
+  } catch (x) { console.error(x); toast('Не вдалося скопіювати дошку: ' + (x?.message || 'перевір зв’язок'), 7000); for (const f of made) assets?.delete(f).catch(() => { }) } finally { copying = false }
+}
 async function boardFile(id) {
   const n = S.nodes.get(id); if (!n) return;
-  if (DESK) { try { if (await DESK.call('saveBoard', n.name, id) === 'ok') toast(`Готово. Подвійний клік по файлу відкриє «${n.name}»`, 5000) } catch (x) { toast('Не вдалося зберегти файл: ' + (x?.message || ''), 7000) } return }
+  if (DESK) { try { const r = await DESK.call('saveBoard', n.name, id); if (r?.name && r.name !== n.name) setNode(id, { name: r.name }); if (r) toast(r.name ? `Готово. Подвійний клік по файлу відкриє «${r.name}»` : 'Готово', 5000) } catch (x) { toast('Не вдалося зберегти файл: ' + (x?.message || ''), 7000) } return }
   if (await BoardFile.can(D)) {
     try {
       if (await D.permissions.state('full-access') !== 'granted') {
