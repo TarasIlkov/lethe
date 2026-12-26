@@ -58,7 +58,7 @@ body:not(.board) .tools,body.ro .tools,body.ro .row2{display:none}
 #stage{flex:1;position:relative;overflow:hidden;touch-action:none;background:#1c1c1e}
 #stage.draw{cursor:crosshair}#stage.pan{cursor:grab}
 #world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
-#ink,#live{position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0}
+#ink,#live{position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0}#ink{will-change:transform}
 .it{position:absolute;left:0;top:0;transform-origin:0 0}
 .it img,.it video{width:100%;height:100%;display:block;object-fit:fill;pointer-events:none;background:#29292b}
 .it img{background:none}
@@ -162,3 +162,13 @@ textarea.note{border:0;resize:none;outline:none;display:block;touch-action:auto}
  body.board #bar{height:98px;flex-wrap:wrap;align-content:center}
  .tools{order:5;width:100%;justify-content:space-between}.tools i{margin:0}.tools .ib{width:36px}#color{margin:0 2px}
 }
+
+/* програма: наші панелі замість рядка заголовка, вікно тягнеться за вільне місце */
+.tb{position:fixed;top:0;left:0;right:0;height:40px;-webkit-app-region:drag}
+.desk{--tl:env(titlebar-area-x,0px);--tr:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw))}
+.desk :is(#nav header,#bar,.vtop){-webkit-app-region:drag;user-select:none}
+.desk :is(button,input,textarea,a,#nav h1,#modal,#pop,#toast,#dropper){-webkit-app-region:no-drag}.desk .vtop{-webkit-app-region:drag}
+.desk #nav h1{cursor:pointer}.desk #nav header{padding-left:max(6px,var(--tl))}.desk #bar{padding-right:calc(8px + var(--tr))}.desk.nonav #bar{padding-left:max(8px,var(--tl))}.desk .vtop{padding-left:max(10px,var(--tl));padding-right:calc(10px + var(--tr))}
+@media(max-width:820px){.desk #bar{height:86px;padding:32px 8px 0}.desk.board #bar{padding:32px 8px 0}.desk .vtop{padding:32px 10px 6px}}
+@media(max-width:620px){.desk.board #bar{height:130px}}
+#pop.m>button{height:36px;font-size:14px}#pop.m svg{width:18px;height:18px}#pop kbd{margin-left:auto;padding-left:18px;font:inherit;font-size:12.5px;color:var(--mute)}#pop.m{border-radius:12px;padding:6px;min-width:250px;max-height:calc(100vh - 16px)}

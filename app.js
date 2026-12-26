@@ -45,10 +45,11 @@ $('#modal form').onsubmit = e => { e.preventDefault(); askDone?.($('#askText').h
 $('#askNo').onclick = () => askDone?.(null);
 $('#modal').onpointerdown = e => { if (e.target.id === 'modal') askDone?.(null) };
 function pop(btn, html, on) {
-  const p = $('#pop'); p.innerHTML = html; p.hidden = false;
+  const p = $('#pop'); p.innerHTML = html; p.classList.toggle('m', !!btn.cur); p.hidden = false; p.scrollTop = 0;
   const r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
   p.style.left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8) + 'px';
   p.style.top = (r.bottom + h + 14 > innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + 'px';
+  if (btn.cur) { p.style.left = (r.left + w + 10 > innerWidth ? Math.max(8, r.left - w - 2) : r.left + 2) + 'px'; p.style.top = (r.top + h + 10 > innerHeight ? Math.max(8, Math.min(r.top - 2, innerHeight - 8) - h) : r.top + 2) + 'px' } // меню правої кнопки: біля курсора
   p.onclick = e => { const b = e.target.closest('[data-a]'); if (b) { if (!b.dataset.keep) p.hidden = true; on(b.dataset.a, b) } };
   p.dataset.t = Date.now();
 }
@@ -253,7 +254,7 @@ function openBoard(id) {
   world.textContent = ''; els.clear(); resize();
   const c = local.get('cam.' + id, null); if (c) S.cam = c; else S.cam = { x: 200, y: 200, z: 1 };
   for (const i of S.items.keys()) drawItem(i);
-  unboard = [bind(`boards/${id}/items`, S.items, i => { drawItem(i); inkSoon(); later() }, () => { loaded = true; if (!c) fit(); later(); cover() }), bind(`boards/${id}/ink`, S.ink, () => { strokesDirty = true; inkSoon() })];
+  unboard = [bind(`boards/${id}/items`, S.items, i => { drawItem(i); inkSoon(); later() }, () => { loaded = true; if (!c) fit(); later(); cover() }), bind(`boards/${id}/ink`, S.ink, () => { strokesDirty = true; inkSoon() }, () => setTimeout(() => S.board === id && loaded && tidyInk(), 2500))];
   if (!db) loaded = true; view(); later(); setTool(S.tool);
 }
 function closeBoard() { if (!S.board) return; if (op) cancelOp(); coverNow(S.board); local.set('cam.' + S.board, S.cam); unboard.forEach(f => f()); unboard = []; S.board = null; S.hold.clear(); world.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src') }) }
@@ -315,13 +316,14 @@ function coverNow(b) { clearTimeout(covT); { if (S.board !== b || !loaded || S.r
 /* камера */
 let W = 0, H = 0, dpr = 1;
 const ink = $('#ink'), live = $('#live'), cx = ink.getContext('2d'), lx = live.getContext('2d');
-function resize() { if (stage.hidden) return; W = stage.clientWidth; H = stage.clientHeight; dpr = Math.min(2, devicePixelRatio || 1); for (const c of [ink, live]) { c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px' } if (S.board) view() }
+function resize() { if (stage.hidden) return; W = stage.clientWidth; H = stage.clientHeight; dpr = Math.min(2, devicePixelRatio || 1); inkM = Math.round(Math.min(360, Math.max(W, H) * .22)); for (const [c, m] of [[ink, inkM], [live, 0]]) { c.width = (W + 2 * m) * dpr; c.height = (H + 2 * m) * dpr; c.style.width = W + 2 * m + 'px'; c.style.height = H + 2 * m + 'px'; c.style.left = c.style.top = -m + 'px' } inkCam = null; if (S.board) view() }
 const roStage = new ResizeObserver(resize); roStage.observe(stage);
 const toW = (x, y) => ({ x: (x - S.cam.x) / S.cam.z, y: (y - S.cam.y) / S.cam.z });
-let viewT, camT;
+let inkM = 0; // запас полотна малюнків за краями екрана
+let viewT, camT, lastZ = 0, sharpT; const CHROMIUM = !!self.chrome || /Chrome\//.test(navigator.userAgent); if (CHROMIUM) world.style.willChange = 'transform'; // шар дошки рухає відеокарта, без перемальовування
 function view() {
-  const { x, y, z } = S.cam; world.style.transform = `translate(${x}px,${y}px) scale(${z})`; world.style.setProperty('--iz', 1 / z);
-  $('#zoom').textContent = Math.round(z * 100) + '%'; inkView(); selBox();
+  const { x, y, z } = S.cam; world.style.transform = `translate(${x}px,${y}px) scale(${z})`; if (z !== lastZ) { lastZ = z; world.style.setProperty('--iz', 1 / z); $('#zoom').textContent = Math.round(z * 100) + '%'; if (CHROMIUM) { clearTimeout(sharpT); sharpT = setTimeout(() => { world.style.willChange = 'auto'; requestAnimationFrame(() => requestAnimationFrame(() => world.style.willChange = 'transform')) }, 220) } } // після зуму шар малюється заново, щоб був чіткий
+  inkView(); selBox();
   clearTimeout(viewT); viewT = setTimeout(media, 140); clearTimeout(camT); const b = S.board; camT = setTimeout(() => b === S.board && b && local.set('cam.' + b, S.cam), 500);
 }
 function zoomAt(px, py, k) { const z = clamp(S.cam.z * k, .02, 30), r = z / S.cam.z; S.cam = { x: px - (px - S.cam.x) * r, y: py - (py - S.cam.y) * r, z }; view() }
@@ -334,7 +336,7 @@ function media() {
   for (const [id, el] of els) {
     const it = S.items.get(id); if (!it) continue; const sx = it.x * z + x, sy = it.y * z + y, sw = it.w * z, sh = it.h * z, vis = sx < W + 60 && sy < H + 60 && sx + sw > -60 && sy + sh > -60;
     if (it.type === 'image' && vis && it.th && !it.loc && sw * dpr > 950) { const m = el.querySelector('img'); if (m && !m._f) { m._f = 1; const big = new Image(); big.onload = () => { m.src = big.src }; big.src = src(it.a) } }
-    if (it.type === 'video') { const v = el.querySelector('video'); if (v) V.push({ v, it, vis: vis && sw > 40, d: Math.hypot(sx + sw / 2 - W / 2, sy + sh / 2 - H / 2) }) }
+    if (it.type === 'video') { const v = el.querySelector('video'); if (v) V.push({ v, it, vis: vis && sw * dpr > 80, d: Math.hypot(sx + sw / 2 - W / 2, sy + sh / 2 - H / 2) }) }
   }
   const on = new Set(V.filter(o => o.vis).sort((a, b) => a.d - b.d).slice(0, 12)), paused = !$('#viewer').hidden || document.hidden;
   for (const o of V) {
@@ -346,44 +348,79 @@ function media() {
 document.addEventListener('visibilitychange', media);
 
 /* ============ малювання ============ */
-const paths = new Map(); let strokes = [], strokesDirty = true, inkCost = 0, inkCam = null, inkRaf = 0, inkT;
+const paths = new Map(); let strokes = [], strokesDirty = true, inkCam = null, inkRaf = 0, inkT;
 const RAD = { p: p => .25 + .95 * p, l: () => 1, m: () => 1, e: p => .5 + .7 * p };
 function seg(P, a, b) { // однаковий обхід, тож nonzero не лишає дірок
   P.moveTo(b.x + b.r, b.y); P.arc(b.x, b.y, b.r, 0, 6.2832, true);
   if (!a) return; const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy); if (l < 1e-6) return; const nx = -dy / l, ny = dx / l;
   P.moveTo(a.x + nx * a.r, a.y + ny * a.r); P.lineTo(b.x + nx * b.r, b.y + ny * b.r); P.lineTo(b.x - nx * b.r, b.y - ny * b.r); P.lineTo(a.x - nx * a.r, a.y - ny * a.r); P.closePath();
 }
-function pathOf(s) {
-  let c = paths.get(s.id); if (c) return c; const P = new Path2D(), f = RAD[s.t] || RAD.l; let a = null, x0 = 1 / 0, y0 = 1 / 0, x1 = -1 / 0, y1 = -1 / 0;
-  for (let i = 0; i < s.p.length; i += 3) { const b = { x: s.x + s.p[i] / s.q, y: s.y + s.p[i + 1] / s.q, r: s.w / 2 * f(s.p[i + 2] / 99) }; seg(P, a, b); a = b; x0 = Math.min(x0, b.x - b.r); y0 = Math.min(y0, b.y - b.r); x1 = Math.max(x1, b.x + b.r); y1 = Math.max(y1, b.y + b.r) }
-  paths.set(s.id, c = { P, x0, y0, x1, y1 }); return c;
+/* межі штриха */
+function boxOf(s) {
+  let c = paths.get(s.id); if (c) return c; const f = RAD[s.t] || RAD.l; let x0 = 1 / 0, y0 = 1 / 0, x1 = -1 / 0, y1 = -1 / 0, m = 0;
+  for (let i = 0; i < s.p.length; i += 3) { const x = s.x + s.p[i] / s.q, y = s.y + s.p[i + 1] / s.q, r = s.w / 2 * f(s.p[i + 2] / 99); if (r > m) m = r; x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r) }
+  paths.set(s.id, c = { x0, y0, x1, y1, m, lod: new Map() }); return c;
+}
+/* які точки лишити, щоб лінія відхилилась не більше ніж на tol */
+function thinOut(X, Y, Q, n, tol) {
+  const keep = new Uint8Array(n), st = [0, n - 1]; keep[0] = keep[n - 1] = 1;
+  while (st.length) { const b = st.pop(), a = st.pop(); if (b - a < 2) continue; const dx = X[b] - X[a], dy = Y[b] - Y[a], l2 = dx * dx + dy * dy, dr = Q[b] - Q[a]; let w = 0, at = 0; for (let i = a + 1; i < b; i++) { const t = l2 ? clamp(((X[i] - X[a]) * dx + (Y[i] - Y[a]) * dy) / l2, 0, 1) : 0, e = Math.max(Math.hypot(X[i] - X[a] - t * dx, Y[i] - Y[a] - t * dy), Math.abs(Q[i] - Q[a] - t * dr)); if (e > w) { w = e; at = i } } if (w > tol) { keep[at] = 1; st.push(a, at, at, b) } }
+  return keep;
+}
+/* форма штриха для потрібного масштабу: точки, яких на екрані не розрізнити, пропускаємо */
+function shape(s, c, k) {
+  const L = Math.ceil(Math.log2(k) * 2), old = c.lod.get(L); if (old) return old; const K = 2 ** (L / 2), tol = .22 / K, f = RAD[s.t] || RAD.l, n = s.p.length / 3, X = new Float64Array(n), Y = new Float64Array(n), Q = new Float64Array(n);
+  for (let i = 0; i < n; i++) { X[i] = s.x + s.p[i * 3] / s.q; Y[i] = s.y + s.p[i * 3 + 1] / s.q; Q[i] = s.w / 2 * f(s.p[i * 3 + 2] / 99) }
+  const keep = thinOut(X, Y, Q, n, tol);
+  const P = new Path2D(); let a = null, sum = 0, len = 0, thin = c.m * K < .75, o;
+  if (thin) { for (let i = 0; i < n; i++) if (keep[i]) { a ? P.lineTo(X[i], Y[i]) : P.moveTo(X[i], Y[i]); a = 1; sum += Q[i]; len++ } if (len === 1) P.lineTo(X[0] + 1e-3 / K, Y[0]); o = { P, w: 2 * sum / len } } // тонше за півтора пікселя: звичайна лінія
+  else { for (let i = 0; i < n; i++) if (keep[i]) { const b = { x: X[i], y: Y[i], r: Q[i] }; seg(P, a, b); a = b } o = { P, w: 0 } }
+  if (c.lod.size > 2) c.lod.delete(c.lod.keys().next().value); c.lod.set(L, o); return o;
 }
 function drawInk() {
-  inkRaf = 0; if (!S.board) return; const t = performance.now();
+  inkRaf = 0; clearTimeout(inkT); if (!S.board || !W) return;
   if (strokesDirty) { strokes = [...S.ink.values()].flatMap(c => c.s || []).sort((a, b) => a.n - b.n); strokesDirty = false }
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, ink.width, ink.height); ink.style.transform = ''; inkCam = { ...S.cam };
-  const { x, y, z } = S.cam;
+  const { x, y, z } = S.cam, M = inkM; cx.lineCap = cx.lineJoin = 'round';
   for (const s of strokes) {
     let k = 1, ox = 0, oy = 0; if (s.a) { const it = S.items.get(s.a); if (!it) continue; k = it.w / s.aw; ox = it.x - s.ax * k; oy = it.y - s.ay * k }
-    const c = pathOf(s), zz = z * k, tx = x + ox * z, ty = y + oy * z;
-    if (c.x1 * zz + tx < 0 || c.y1 * zz + ty < 0 || c.x0 * zz + tx > W || c.y0 * zz + ty > H) continue;
-    cx.setTransform(zz * dpr, 0, 0, zz * dpr, tx * dpr, ty * dpr); cx.globalCompositeOperation = s.t === 'e' ? 'destination-out' : 'source-over'; cx.globalAlpha = s.o; cx.fillStyle = s.t === 'e' ? '#000' : s.c; cx.fill(c.P);
+    const c = boxOf(s), zz = z * k, tx = x + ox * z + M, ty = y + oy * z + M;
+    if (c.x1 * zz + tx < 0 || c.y1 * zz + ty < 0 || c.x0 * zz + tx > W + 2 * M || c.y0 * zz + ty > H + 2 * M) continue; const g = shape(s, c, zz * dpr), col = s.t === 'e' ? '#000' : s.c;
+    cx.setTransform(zz * dpr, 0, 0, zz * dpr, tx * dpr, ty * dpr); cx.globalCompositeOperation = s.t === 'e' ? 'destination-out' : 'source-over'; cx.globalAlpha = s.o; if (g.w) { cx.lineWidth = g.w; cx.strokeStyle = col; cx.stroke(g.P) } else { cx.fillStyle = col; cx.fill(g.P) }
   }
-  cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; inkCost = performance.now() - t;
+  cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+}
+/* повністю стерте гумкою прибираємо назовсім: його не видно, а малювати й зберігати дорого. Лише коли дошку щойно відкрито, щоб «Скасувати» працювало */
+function tidyInk() {
+  if (S.ro || !S.board || op || U.length || R.length || strokesDirty) return; const all = strokes, E = all.filter(s => s.t === 'e'); if (!E.length) return;
+  const pts = (s, tol) => { const it = s.a && S.items.get(s.a); if (s.a && !it) return null; const k = s.a ? it.w / s.aw : 1, ox = s.a ? it.x - s.ax * k : 0, oy = s.a ? it.y - s.ay * k : 0, f = RAD[s.t] || RAD.l, n = s.p.length / 3, X = new Float64Array(n), Y = new Float64Array(n), Q = new Float64Array(n); for (let i = 0; i < n; i++) { X[i] = (s.x + s.p[i * 3] / s.q) * k + ox; Y[i] = (s.y + s.p[i * 3 + 1] / s.q) * k + oy; Q[i] = s.w / 2 * k * f(s.p[i * 3 + 2] / 99) } const t = s.w * k * tol, K = thinOut(X, Y, Q, n, t), o = []; for (let i = 0; i < n; i++) if (K[i]) o.push([X[i], Y[i], Q[i] + t]); return o };
+  const EP = new Map(E.map(s => [s, pts(s, .01)])), over = (p, L) => { for (let i = 0; i < L.length; i++) { const b = L[i], a = L[i ? i - 1 : 0], dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l, 0, 1) : 0; if (Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) + p[2] <= Math.min(a[2], b[2]) * .94) return true } return false };
+  const gone = new Set(), t0 = performance.now(); let left = []; for (const s of all) {
+    if (s.t === 'e') continue; const later = E.filter(e => e.n > s.n && EP.get(e)), P = later.length && performance.now() - t0 < 1500 ? pts(s, .1) : null; if (!P) { left.push(s); continue }
+    const Z = []; P.forEach((p, i) => { if (i) { const q = P[i - 1], m = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / (p[2] * 2)); for (let j = 1; j < m && j < 200; j++) Z.push([q[0] + (p[0] - q[0]) * j / m, q[1] + (p[1] - q[1]) * j / m, Math.max(p[2], q[2])]) } Z.push(p) }); // проміжні точки довгих відрізків
+    if (Z.every(p => later.some(e => over(p, EP.get(e))))) gone.add(s.id); else left.push(s);
+  }
+  if (!gone.size && left.length) return; for (const e of E) if (!left.some(s => s.n < e.n)) gone.add(e.id); // гумка, під якою нічого не лишилось
+  if (!gone.size) return; for (const c of [...S.ink.values()]) if (c.s.some(s => gone.has(s.id))) { c.s = c.s.filter(s => !gone.has(s.id)); c.size = null; if (!c.s.length) { S.ink.delete(c.id); if (chunk === c.id) chunk = null } saveChunk(c) } for (const i of gone) paths.delete(i);
 }
 const inkSoon = () => { if (!inkRaf) inkRaf = requestAnimationFrame(drawInk) };
-function inkView() { if (inkCost < 7 || !inkCam) return inkSoon(); const k = S.cam.z / inkCam.z; ink.style.transform = `translate(${S.cam.x - inkCam.x * k}px,${S.cam.y - inkCam.y * k}px) scale(${k})`; clearTimeout(inkT); inkT = setTimeout(inkSoon, 110) }
+/* під час руху зсуваємо вже намальоване, а перемальовуємо, коли рух скінчився або запас за краями вичерпано */
+let inkAt = 0; function inkView() {
+  if (!inkCam) return inkSoon(); const k = S.cam.z / inkCam.z, M = inkM, tx = S.cam.x - inkCam.x * k, ty = S.cam.y - inkCam.y * k; if (!strokes.length && !strokesDirty) { inkCam = { ...S.cam }; ink.style.transform = ''; return }
+  ink.style.transform = `translate(${tx + M - M * k}px,${ty + M - M * k}px) scale(${k})`; clearTimeout(inkT); inkT = setTimeout(inkSoon, 130);
+  const bare = tx - M * k > 0 || ty - M * k > 0 || tx + (W + M) * k < W || ty + (H + M) * k < H; if ((bare || k > 2.5) && performance.now() - inkAt > 180) { inkAt = performance.now(); inkSoon() }
+}
 const saveChunk = c => { const p = `boards/${S.board}/ink/${c.id}`; c.s.length ? write(p, 'set', { s: c.s }) : write(p, 'delete'); strokesDirty = true; inkSoon(); later() };
 function addStroke(s) { let c = chunk && S.ink.get(chunk); if (!c || c.size > 60000 || !chunk) { chunk = uid(); c = { id: chunk, s: [], size: 0 }; S.ink.set(chunk, c) } c.s = [...c.s, s]; c.size = (c.size ?? JSON.stringify(c.s).length) + s.p.length * 4 + 160; saveChunk(c) }
 function dropStroke(id) { for (const c of S.ink.values()) if (c.s.some(s => s.id === id)) { c.s = c.s.filter(s => s.id !== id); if (!c.s.length) S.ink.delete(c.id); saveChunk(c) } }
 const size = () => S.tool === 'eraser' ? brush.esize : brush.size;
-function startStroke(p) { op = { k: 'draw', id: p.id, pts: [], P: new Path2D(), f: S.tool === 'eraser' ? 'e' : brush.t, w: (brush.t === 'm' && S.tool !== 'eraser' ? 4 : 1) * size() / S.cam.z, pen: p.type === 'pen', sm: null }; addPt(p.x, p.y, p.pr) }
+function startStroke(p) { if (inkCam && (inkCam.x !== S.cam.x || inkCam.y !== S.cam.y || inkCam.z !== S.cam.z)) { cancelAnimationFrame(inkRaf); drawInk() } op = { k: 'draw', id: p.id, pts: [], P: new Path2D(), f: S.tool === 'eraser' ? 'e' : brush.t, w: (brush.t === 'm' && S.tool !== 'eraser' ? 4 : 1) * size() / S.cam.z, pen: p.type === 'pen', sm: null }; addPt(p.x, p.y, p.pr) }
 function addPt(px, py, pr) {
   const sm = op.sm, k = .55; if (!op.pen) pr = .5; if (sm) { px = sm.x + (px - sm.x) * k; py = sm.y + (py - sm.y) * k; pr = sm.pr + (pr - sm.pr) * .4; if (Math.hypot(px - sm.lx, py - sm.ly) < 1.1) { sm.x = px; sm.y = py; return } }
   const w = toW(px, py), b = { x: w.x, y: w.y, pr, r: op.w / 2 * RAD[op.f](pr) }, a = op.pts.at(-1); op.sm = { x: px, y: py, pr, lx: px, ly: py }; op.pts.push(b);
-  if (op.f === 'e') { const P = new Path2D(); seg(P, a, b); tf(cx); cx.globalCompositeOperation = 'destination-out'; cx.globalAlpha = 1; cx.fillStyle = '#000'; cx.fill(P); cx.globalCompositeOperation = 'source-over' } else { seg(op.P, a, b); if (!op.raf) op.raf = requestAnimationFrame(liveDraw) }
+  if (op.f === 'e') { const P = new Path2D(); seg(P, a, b); tf(cx, inkM); cx.globalCompositeOperation = 'destination-out'; cx.globalAlpha = 1; cx.fillStyle = '#000'; cx.fill(P); cx.globalCompositeOperation = 'source-over' } else { seg(op.P, a, b); if (!op.raf) op.raf = requestAnimationFrame(liveDraw) }
 }
-const tf = c => c.setTransform(S.cam.z * dpr, 0, 0, S.cam.z * dpr, S.cam.x * dpr, S.cam.y * dpr);
+const tf = (c, m = 0) => c.setTransform(S.cam.z * dpr, 0, 0, S.cam.z * dpr, (S.cam.x + m) * dpr, (S.cam.y + m) * dpr);
 const alpha = () => S.tool === 'eraser' ? 1 : brush.op * (brush.t === 'm' ? .4 : 1);
 const wipe = () => { lx.setTransform(1, 0, 0, 1, 0, 0); lx.clearRect(0, 0, live.width, live.height) };
 function liveDraw() { if (op?.k !== 'draw') return; op.raf = 0; wipe(); tf(lx); lx.globalAlpha = alpha(); lx.fillStyle = brush.c; lx.fill(op.P) }
@@ -391,7 +428,7 @@ function endStroke() {
   const o = op; op = null; if (o.raf) cancelAnimationFrame(o.raf); const q = Math.max(1, S.cam.z * 4), f = o.pts[0], r = v => Math.round(v * 100) / 100;
   const s = { id: uid(), n: Date.now(), t: o.f, c: brush.c, w: r(o.w), o: r(alpha()), q: r(q), x: r(f.x), y: r(f.y), p: [] }; s.w = s.w || .01;
   for (const p of o.pts) s.p.push(Math.round((p.x - s.x) * s.q), Math.round((p.y - s.y) * s.q), Math.round(clamp(p.pr, 0, 1) * 99));
-  const c = pathOf(s), mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2, it = hit(f.x, f.y);
+  const c = boxOf(s), mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2, it = hit(f.x, f.y);
   if (it && !it.tmp && it.w && mx > it.x && my > it.y && mx < it.x + it.w && my < it.y + it.h) Object.assign(s, { a: it.id, ax: it.x, ay: it.y, aw: it.w }); // штрих їздить разом із рефом
   act(() => addStroke(s), () => dropStroke(s.id)); if (inkRaf) { cancelAnimationFrame(inkRaf) } drawInk(); wipe();
 }
@@ -411,7 +448,7 @@ let holdT; function hold(p, ex, ey) {
 }
 stage.onpointerdown = e => { down(e); if (op && op.id === e.pointerId) hold(ptr.get(e.pointerId), e.clientX, e.clientY); else clearTimeout(holdT) };
 const down = e => {
-  if (e.target.closest('.ui,a,textarea')) return; commitNote();
+  if (e.target.closest('.ui,textarea') || e.button !== 2 && e.target.closest('a')) return; commitNote();
   const p = xy(e); if (p.type === 'touch' && op?.k === 'draw' && op.pen) return; // долоня
   try { stage.setPointerCapture(e.pointerId) } catch { }
   if (p.type === 'pen' && S.finger && !local.get('fingerSet')) { S.finger = false; local.set('finger', false); local.set('fingerSet', 1) }
@@ -423,7 +460,7 @@ const down = e => {
   }
   if (op) { if (p.type === 'pen') cancelOp(); else return }
   const ds = S.tool === 'brush' || S.tool === 'eraser', w = toW(p.x, p.y);
-  if (e.button > 0 || space || (ds && p.type === 'touch' && !S.finger) || S.ro && !e.target.closest('.it')) { op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, ctx: e.button === 2 ? e.target.closest('.it')?.dataset.id : null }; stage.classList.add('pan'); return }
+  if (e.button > 0 || space || (ds && p.type === 'touch' && !S.finger) || S.ro && !e.target.closest('.it')) { op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, rb: e.button === 2, ctx: e.button === 2 ? e.target.closest('.it')?.dataset.id : null }; stage.classList.add('pan'); return }
   if (ds) return startStroke(p);
   if (S.tool === 'note') { op = { k: 'note', id: p.id }; return }
   const h = e.target.dataset.h; if (h) { const L = [...S.sel].map(i => S.items.get(i)), b = bounds(L); op = { k: 'size', id: p.id, h, b, old: snapOld() }; S.sel.forEach(i => S.hold.add(i)); return }
@@ -460,7 +497,7 @@ stage.onpointerup = stage.onpointercancel = e => {
   if (o.k === 'draw') return endStroke(); op = null; S.hold.clear();
   if (o.k === 'note') return newNote(p.x, p.y);
   if (o.k === 'marq') { $('#marq').hidden = true; return selUI() }
-  if (o.k === 'pan' && o.ctx && !o.mv) { const it = S.items.get(o.ctx); if (!it) return; setTool('select'); if (!S.sel.has(it.id)) S.sel = new Set([it.id]); selUI(); if (it.type === 'note' && !S.ro) editNote(it.id); return }
+  if (o.rb && !o.mv && !S.ro) { const it = S.items.get(o.ctx); if (S.tool !== 'select') setTool('select'); if (!it) S.sel.clear(); else if (!S.sel.has(it.id)) S.sel = new Set([it.id]); selUI(); return ctxMenu([...S.sel], e.clientX, e.clientY, p) }
   if (o.k === 'pan') { if (o.tap && !o.mv) { S.sel.clear(); selUI() } return }
   if (o.k === 'move' && !o.mv) {
     const it = S.items.get(o.it); if (!it) return; if (!o.add && o.was) { S.sel = new Set([o.it]); selUI() }
@@ -490,14 +527,15 @@ function selUI() {
   const B = (a, i, t) => `<button class="ib" data-b="${a}" title="${t}" aria-label="${t}">${ic(i)}</button>`;
   b.innerHTML = (one && (one.type === 'image' || one.type === 'video') ? B('view', 'full', 'Відкрити на весь екран') : '') + (one?.type === 'note' ? B('edit', 'edit', 'Редагувати') : '') + (vis ? B('flip', 'flip', 'Віддзеркалити') + B('gray', 'gray', 'Чорно-біле') : '') + (L.length > 1 ? B('pack', 'all', 'Розкласти рівно') : '') + B('copy', 'copy', 'Копіювати (Ctrl+C)') + B('dup', 'dup', 'Дублювати (Ctrl+D)') + B('up', 'up', 'На передній план') + B('down', 'down', 'На задній план') + B('to', 'move', 'На іншу дошку') + (downloads && one?.a ? B('save', 'save', 'Зберегти файл') : '') + B('del', 'trash', 'Видалити');
 }
-$('#selbar').onclick = e => {
-  const b = e.target.closest('[data-b]'); if (!b) return; const ids = [...S.sel], L = ids.map(i => S.items.get(i)).filter(Boolean), a = b.dataset.b, m = L.filter(i => i.type === 'image' || i.type === 'video');
+$('#selbar').onclick = e => { const b = e.target.closest('[data-b]'); if (b) selAct(b.dataset.b, b) };
+function selAct(a, b) {
+  const ids = [...S.sel], L = ids.map(i => S.items.get(i)).filter(Boolean), m = L.filter(i => i.type === 'image' || i.type === 'video');
   if (a === 'view') openViewer(ids[0]); if (a === 'edit') editNote(ids[0]); if (a === 'del') remove(ids); if (a === 'copy') copyItems(L); if (a === 'dup') duplicate(ids); if (a === 'pack') pack(L); if (a === 'save') saveFile(L[0]);
   if (a === 'flip' || a === 'gray') change(m.map(i => [i.id, { [a]: !m[0][a] }]));
   if (a === 'up') { let z = topZ(); change(L.sort((x, y) => (x.z || 0) - (y.z || 0)).map(i => [i.id, { z: z++ }])) }
   if (a === 'down') { let z = Math.min(...[...S.items.values()].map(i => i.z || 0)) - L.length; change(L.map(i => [i.id, { z: z++ }])) }
   if (a === 'to') pickNode(b, 'board', S.board, t => moveTo(ids, t));
-};
+}
 function moveTo(ids, to) {
   const from = S.board, L = ids.map(i => S.items.get(i)).filter(i => i && !i.tmp); if (!L.length) return; const set = new Set(L.map(i => i.id)), sk = [...S.ink.values()].flatMap(c => c.s).filter(s => set.has(s.a)), ck = uid();
   for (const i of L) { write(`boards/${to}/items/${i.id}`, 'set', bare(i)); S.items.delete(i.id); write(`boards/${from}/items/${i.id}`, 'delete'); drawItem(i.id) }
@@ -671,7 +709,7 @@ function freeSpot(w, h) {
   for (let r = 0; r < 60; r++) for (let i = -r; i <= r; i++) for (const [a, b] of r ? [[i, -r], [i, r], [-r, i], [r, i]] : [[0, 0]]) { const x = c.x - w / 2 + a * sx, y = c.y - h / 2 + b * sy; if (ok(x, y)) return { x, y } } return { x: c.x - w / 2, y: c.y - h / 2 };
 }
 async function addFiles(list, px = W / 2, py = H / 2, from = '', spots = null) {
-  if (!S.board || S.ro) return; const free = spots === 'free'; if (free) spots = null; const purs = list.filter(isPur); if (purs.length) { list = list.filter(f => !isPur(f)); await importPur(purs, S.board); if (!list.length) return } const good = list.filter(kindOf); if (good.length < list.length) toast('Додаю лише картинки, відео й музику'); if (!good.length) return;
+  if (!S.board || S.ro) return; const free = spots === 'free'; if (free) spots = null; const pdfs = list.filter(isPdf); if (pdfs.length) { list = list.filter(f => !isPdf(f)); for (const f of pdfs) await importPdf(f, px, py, from); if (!list.length) return } const purs = list.filter(isPur); if (purs.length) { list = list.filter(f => !isPur(f)); await importPur(purs, S.board); if (!list.length) return } const good = list.filter(kindOf); if (good.length < list.length) toast('Додаю лише картинки, відео, музику та PDF'); if (!good.length) return;
   if (db && !assets) return toast('У тебе немає прав додавати файли на цю дошку. Попроси доступ редактора.', 6000);
   const board = S.board, o = toW(px, py), k = Math.min(3, .8 / S.cam.z) || 1, cols = Math.ceil(Math.sqrt(good.length * 1.4)), HT = 340 * k; let x = o.x, y = o.y, rh = 0, n = 0; const made = [];
   for (const f of good) {
@@ -686,7 +724,23 @@ async function addFiles(list, px = W / 2, py = H / 2, from = '', spots = null) {
   if (S.board === board && good.length > 1) fit(made);
 }
 /* ============ імпорт із PureRef ============ */
-const isPur = f => /\.pur$/i.test(f.name);
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name), isPur = f => /\.pur$/i.test(f.name);
+/* PDF: кожна сторінка стає окремою картинкою */
+let pdfl; const pdfLib = () => pdfl ||= import(DESK ? './pdf.min.mjs' : 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = DESK ? new URL('./pdf.worker.min.mjs', document.baseURI).href : 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.min.mjs'; return m }).catch(e => { pdfl = null; throw e });
+async function importPdf(f, px, py, from = '') {
+  if (S.ro) return; const board = S.board, name = f.name.replace(/\.pdf$/i, '') || 'PDF', say = t => toast(t, 120000); let doc, pass = null; say(`Відкриваю «${name}»…`);
+  try {
+    const L = await pdfLib(), base = DESK ? new URL('./', document.baseURI).href : 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
+    for (; ;) try { doc = await L.getDocument({ data: new Uint8Array(await f.arrayBuffer()), password: pass || undefined, standardFontDataUrl: DESK ? base : base + 'standard_fonts/', wasmUrl: DESK ? base : base + 'wasm/', isEvalSupported: false, enableXfa: false }).promise; break } catch (x) { if (x?.name !== 'PasswordException') throw x; $('#toast').classList.remove('on'); pass = await ask({ title: pass ? 'Пароль не підійшов' : 'PDF із паролем', text: `Введи пароль до «${name}».`, value: '', ok: 'Відкрити' }); if (!pass) return; say(`Відкриваю «${name}»…`) }
+    const n = doc.numPages; if (n > 60) { $('#toast').classList.remove('on'); if (!await ask({ title: `У файлі ${n} ${plural(n, 'сторінка', 'сторінки', 'сторінок')}`, text: 'Усі вони ляжуть на дошку окремими картинками. Це може зайняти кілька хвилин.', ok: 'Додати всі' })) return }
+    const out = []; for (let i = 1; i <= n; i++) {
+      say(n > 1 ? `Розкладаю сторінки: ${i} з ${n}` : 'Розкладаю сторінку…'); const p = await doc.getPage(i), v = p.getViewport({ scale: 1 }), v2 = p.getViewport({ scale: Math.min(6, 2400 / Math.max(v.width, v.height)) }), c = document.createElement('canvas'); c.width = Math.round(v2.width); c.height = Math.round(v2.height);
+      await p.render({ canvas: c, viewport: v2, background: '#fff' }).promise; const blob = t => new Promise(r => c.toBlob(r, t, .93)); let b = await blob('image/png'); if (!b || b.size > 2e6) { const j = await blob('image/jpeg'); if (j && (!b || j.size < b.size)) b = j } p.cleanup(); c.width = c.height = 0; if (!b) throw Error('canvas');
+      out.push(new File([b], n > 1 ? `${name}, стор. ${i}` : name, { type: b.type }));
+    }
+    $('#toast').classList.remove('on'); if (board && S.board === board) await addFiles(out, px, py, from); else { const N = addNode('board', board ? S.nodes.get(board)?.parent || null : curFolder(), name); go('board', N.id); for (let i = 0; i < 50 && !loaded; i++) await wait(100); await addFiles(out) } toast(`${n} ${plural(n, 'сторінка', 'сторінки', 'сторінок')} з «${name}»`, 4000);
+  } catch (x) { console.error(x); toast(x?.name === 'InvalidPDFException' ? `«${name}» пошкоджений або це не PDF` : `Не вдалося відкрити «${name}»`, 7000) } finally { doc?.loadingTask?.destroy?.().catch?.(() => { }) }
+}
 async function importPur(list, board = null) {
   if (S.ro) return; if (db && !assets) return toast('У тебе немає прав додавати файли. Попроси доступ редактора.', 6000);
   const parent = curFolder();
@@ -768,8 +822,8 @@ addEventListener('dragover', e => { if (hasExt(e)) { e.preventDefault(); e.dataT
 addEventListener('drop', async e => {
   if (e.target.matches?.('input,textarea')) return; e.preventDefault(); dragN = 0; $('#dropper').hidden = true; $$('.drop').forEach(x => x.classList.remove('drop')); if (dragNode) return dropNode(e);
   const dt = e.dataTransfer, dirs = [...dt.items].map(i => i.kind === 'file' && i.webkitGetAsEntry?.()).filter(x => x?.isDirectory), plain = [...dt.files], html = dt.getData('text/html'), text = dt.getData('text/plain').trim(), uri = (dt.getData('text/uri-list') || (isUrl(text) ? text : '')).split('\n').find(l => isUrl(l.trim()))?.trim() || '';
-  const nd = e.target.closest?.('.nd[data-k=board]'); const okf = f => kindOf(f) || isPur(f); let fs = plain.filter(okf); if (dirs.length) fs = [...fs, ...(await entries(dirs)).filter(okf)];
-  if (!S.board && !nd && fs.length && fs.every(isPur)) return importPur(fs);
+  const nd = e.target.closest?.('.nd[data-k=board]'); const okf = f => kindOf(f) || isPur(f) || isPdf(f); let fs = plain.filter(okf); if (dirs.length) fs = [...fs, ...(await entries(dirs)).filter(okf)];
+  if (!S.board && !nd && fs.length && fs.every(isPur)) return importPur(fs); if (!S.board && !nd && fs.length && fs.every(isPdf)) { for (const f of fs) { if (S.board) { go('home', S.nodes.get(S.board)?.parent || null); await wait(300) } await importPdf(f) } return }
   if (nd && nd.dataset.n !== S.board) { go('board', nd.dataset.n); await wait(400) } if (!S.board) return toast('Спершу відкрий дошку, а тоді кидай на неї файли');
   const r = stage.getBoundingClientRect(), ins = !nd, x = ins ? clamp(e.clientX - r.left, 0, W) : W / 2, y = ins ? clamp(e.clientY - r.top, 0, H) : H / 2;
   take({ fs, any: plain.length, html, text, uri }, x, y);
@@ -778,13 +832,16 @@ function take({ fs, any, html, text, uri }, x, y) {
   if (S.ro) return; const doc = html ? new DOMParser().parseFromString(html, 'text/html') : null, img = doc?.querySelector('img');
   uri ||= /https?:\/\/(?:pin\.it|[a-z.]*pinterest\.[a-z.]+\/pin)\/\S+/i.exec(text || '')?.[0] || '';
   if (uri && isPin(uri) && DESK && !DESK.web && !take.raw) { toast('Дістаю з Pinterest…', 60000); DESK.call('pin', uri).catch(() => null).then(g => { $('#toast').classList.remove('on'); if (g?.data) return addFiles([new File([g.data], g.name, { type: g.type })], x, y, uri); take.raw = true; try { take({ fs, any, html, text, uri }, x, y) } finally { take.raw = false } }); return }
-  if (fs.length) return addFiles(fs, x, y, uri); if (any && !uri) return toast('Додаю лише картинки, відео й музику');
+  if (fs.length) return addFiles(fs, x, y, uri); if (any && !uri) return toast('Додаю лише картинки, відео, музику та PDF');
   const m = /^data:(image\/[\w+.-]+);base64,(.+)$/s.exec(img?.getAttribute('src') || ''); if (m) return addFiles([new File([Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))], (img.alt || 'image').slice(0, 60), { type: m[1] })], x, y, uri);
   if (DESK && uri) { const alt = img?.alt || '', L = [img?.src, uri].filter(u => u && isUrl(u)); toast('Дістаю картинку…', 20000); (async () => { for (const u of L) { const g = await DESK.call('grab', u).catch(() => null); if (g) { $('#toast').classList.remove('on'); return addFiles([new File([g.data], (alt || g.name).slice(0, 80), { type: g.type })], x, y, uri) } } addLink(uri, alt || doc?.querySelector('a')?.textContent.trim(), x, y) })(); return }
   if (uri) return addLink(uri, img?.alt || doc?.querySelector('a')?.textContent.trim(), x, y); if (text) newNote(x, y, text);
 }
-addEventListener('paste', e => { if (e.target.matches?.('input,textarea') || !S.board || !$('#viewer').hidden) return; e.preventDefault(); const d = e.clipboardData, text = d.getData('text/plain').trim(), p = mouse || { x: W / 2, y: H / 2 }; const own = S.clip, T = { fs: [...d.files].filter(kindOf), any: d.files.length, html: d.getData('text/html'), text, uri: isUrl(text) ? text : '' }; if (own?.sig && DESK && !DESK.web) DESK.call('sig').catch(() => null).then(s => s === own.sig ? pasteClip(p.x, p.y) : take(T, p.x, p.y)); else take(T, p.x, p.y) });
-$('#file').onchange = e => { addFiles([...e.target.files]); e.target.value = '' };
+addEventListener('paste', e => { if (e.target.matches?.('input,textarea') || !S.board || !$('#viewer').hidden) return; e.preventDefault(); const d = e.clipboardData, text = d.getData('text/plain').trim(), p = mouse || { x: W / 2, y: H / 2 }; const own = S.clip, T = { fs: [...d.files].filter(f => kindOf(f) || isPdf(f)), any: d.files.length, html: d.getData('text/html'), text, uri: isUrl(text) ? text : '' }; if (own?.sig && DESK && !DESK.web) DESK.call('sig').catch(() => null).then(s => s === own.sig ? pasteClip(p.x, p.y) : take(T, p.x, p.y)); else take(T, p.x, p.y) });
+/* вибір файлів: kind звужує список, at кладе їх туди, де натиснули */
+let fileAt = null; const ANY = $('#file').accept;
+function pickFiles(kind = '', at = null) { const f = $('#file'); fileAt = at; f.accept = kind ? kind + '/*' + (kind === 'video' ? ',.mov,.mkv' : '') : ANY; f.click() }
+$('#file').onchange = e => { const at = fileAt; fileAt = null; addFiles([...e.target.files], at?.x, at?.y); e.target.value = '' };
 
 /* ============ інструменти ============ */
 function setTool(t) { if (op) cancelOp(); if (ed) commitNote(); S.tool = t; $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t)); const d = t === 'brush' || t === 'eraser'; stage.classList.toggle('draw', d || t === 'note'); $('#sliders').hidden = !d; $('#sOp').hidden = $('#dot').hidden = t === 'eraser'; if (t !== 'select') S.sel.clear(); sliders(); if (S.board) selUI() }
@@ -814,7 +871,8 @@ function picker(btn, cur, set, clear) {
   grab(sv, (x, y) => { s = x; v = 1 - y }); grab(hu, x => h = Math.min(359.9, x * 360)); draw();
 }
 $('#color').onclick = e => picker(e.currentTarget, brush.c, c => { brush.c = c; $('#color').style.background = c; local.set('brush', brush); if (S.tool === 'select' || S.tool === 'note') setTool('brush') });
-$('#add').onclick = e => pop(e.currentTarget, mb('file', 'image', 'Фото, відео або музика') + mb('pur', 'board', 'Сцена PureRef (.pur)') + (DESK?.web ? mb('paste', 'paste', 'Вставити скопійоване') : '') + mb('link', 'link', 'Посилання') + mb('note', 'note', 'Нотатка'), async a => { if (a === 'pur') { purTo = S.board; $('#purFile').click() } if (a === 'file') $('#file').click(); if (a === 'paste') S.clip && !S.clip.old ? pasteClip() : pasteNow(); if (a === 'note') newNote(W / 2 - 120, H / 2 - 75); if (a === 'link') { const u = await ask({ title: 'Посилання', value: '', ok: 'Додати' }); if (u) take({ fs: [], uri: isUrl(u) ? u : 'https://' + u }, W / 2, H / 2) } });
+$('#add').onclick = e => pop(e.currentTarget, mb('file', 'image', 'Фото, відео, музика або PDF') + mb('pur', 'board', 'Сцена PureRef (.pur)') + (DESK?.web ? mb('paste', 'paste', 'Вставити скопійоване') : '') + mb('link', 'link', 'Посилання') + mb('note', 'note', 'Нотатка'), async a => { if (a === 'pur') { purTo = S.board; $('#purFile').click() } if (a === 'file') pickFiles(); if (a === 'paste') S.clip && !S.clip.old ? pasteClip() : pasteNow(); if (a === 'note') newNote(W / 2 - 120, H / 2 - 75); if (a === 'link') askLink() });
+async function askLink(x = W / 2, y = H / 2) { const u = await ask({ title: 'Посилання', value: '', ok: 'Додати' }); if (u) take({ fs: [], uri: isUrl(u) ? u : 'https://' + u }, x, y) }
 /* власний буфер: рефи цілком, разом із відео, музикою та малюнком на них */
 function toClip(ids, cut) {
   const L = ids.map(i => S.items.get(i)).filter(i => i && !i.tmp); if (!L.length) return toast('Зачекай, поки реф завантажиться'); const set = new Set(L.map(i => i.id));
@@ -838,6 +896,37 @@ function holdMenu(ids, ex, ey, p) {
   const h = (L.length ? mb('copy', 'copy', 'Копіювати') + mb('cut', 'cut', 'Вирізати') : '') + (own ? mb('own', 'paste', n > 1 ? `Вставити (${n})` : 'Вставити') : mb('sys', 'paste', 'Вставити') + (c ? mb('own', 'paste', `Вставити з Lethe (${n})`) : '')) + (L.length ? '<hr>' + (one?.type === 'note' ? mb('edit', 'edit', 'Редагувати') : '') + mb('dup', 'dup', 'Дублювати') + mb('del', 'trash', 'Видалити', 'red') : '');
   pop({ getBoundingClientRect: () => ({ left: ex, width: 0, top: ey - 22, bottom: ey + 22 }) }, h, a => { if (a === 'copy' || a === 'cut') toClip(ids, a === 'cut'); if (a === 'own') pasteClip(p.x, p.y); if (a === 'sys') pasteNow(p.x, p.y); if (a === 'edit') editNote(ids[0]); if (a === 'dup') duplicate(ids); if (a === 'del') remove(ids) });
 }
+/* меню правої кнопки миші */
+function ctxMenu(ids, ex, ey, p) {
+  const L = ids.map(i => S.items.get(i)).filter(Boolean), one = L.length === 1 ? L[0] : null, m = L.filter(i => i.type === 'image' || i.type === 'video'), av = one && m.length, c = S.clip, own = c && !c.old, app = DESK && !DESK.web, sc = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+', K = (a, i, t, k, cl) => mb(a, i, t, cl).replace('</button>', k ? `<kbd>${sc}${k}</kbd></button>` : '</button>');
+  const paste = own || !c || app ? K('paste', 'paste', own && c.L.length > 1 ? `Вставити (${c.L.length})` : 'Вставити', 'V') : K('paste', 'paste', 'Вставити', 'V') + mb('own', 'paste', `Вставити з Lethe (${c.L.length})`);
+  const h = L.length
+    ? (one?.type === 'note' ? mb('edit', 'edit', 'Редагувати текст') : '') + (one?.type === 'link' ? mb('open', 'link', 'Відкрити посилання') : '') + (av ? mb('view', 'full', 'Відкрити на весь екран') + (app && one.a ? mb('ext', 'edit', 'Редагувати в іншій програмі…') : '') : '') + (m.length ? mb('flip', 'flip', 'Віддзеркалити') + mb('gray', 'gray', m[0].gray ? 'Повернути колір' : 'Зробити чорно-білим') : '') + (L.length > 1 ? mb('pack', 'all', 'Розкласти рівно') : '')
+      + (one?.type === 'audio' ? '' : '<hr>') + K('cut', 'cut', 'Вирізати', 'X') + K('copy', 'copy', 'Копіювати', 'C') + paste + K('dup', 'dup', 'Дублювати', 'D') + '<hr>' + mb('up', 'up', 'На передній план') + mb('down', 'down', 'На задній план') + mb('to', 'move', 'На іншу дошку…') + (downloads && one?.a ? mb('save', 'save', 'Зберегти файл…') : '') + '<hr>' + mb('del', 'trash', 'Видалити', 'red')
+    : mb('img', 'image', 'Додати картинку…') + mb('vid', 'video', 'Додати відео…') + mb('any', 'plus', 'Додати інший файл…') + mb('note', 'note', 'Додати нотатку') + mb('link', 'link', 'Додати посилання…') + '<hr>' + paste + (S.items.size ? '<hr>' + K('all', 'board', 'Вибрати все', 'A') + mb('fit', 'full', 'Показати всю дошку') : '');
+  const at = { cur: true, getBoundingClientRect: () => ({ left: ex, right: ex, top: ey, bottom: ey, width: 0, height: 0 }) };
+  pop(at, h, a => {
+    if (a === 'cut' || a === 'copy') return toClip(ids, a === 'cut'); if (a === 'own') return pasteClip(p.x, p.y); if (a === 'paste') { if (own) return pasteClip(p.x, p.y); if (!app) return pasteNow(p.x, p.y); mouse = p; document.activeElement?.blur?.(); return DESK.call('paste') }
+    if (a === 'img') return pickFiles('image', p); if (a === 'vid') return pickFiles('video', p); if (a === 'any') return pickFiles('', p); if (a === 'note') return newNote(p.x, p.y); if (a === 'link') return askLink(p.x, p.y); if (a === 'open') return window.open(one.url, '_blank', 'noopener');
+    if (a === 'all') { S.sel = new Set([...S.items.keys()]); return selUI() } if (a === 'fit') return fit([...S.items.values()]); if (a === 'ext') return editOut(one); selAct(a, at);
+  });
+}
+/* правка в іншій програмі: вона відкриває копію, а кожне її збереження оновлює реф */
+const outs = new Map();
+async function editOut(it) {
+  const key = uid(); outs.set(key, { b: S.board, id: it.id, old: null, made: [] }); toast('Вибери програму. Коли збережеш файл там, реф тут оновиться сам.', 6000);
+  try { await DESK.call('edit', key, it.a, it.name || 'ref') } catch (x) { console.error(x); outs.delete(key); toast('Не вдалося відкрити файл') }
+}
+addEventListener('lethe-edited', async e => {
+  const { key, data, type } = e.detail, o = outs.get(key); if (!o) return; const path = `boards/${o.b}/items/${o.id}`, cur = DESK.get(path), kind = type.split('/')[0]; if (!cur || cur.type !== kind) return; const n = o.n = (o.n || 0) + 1, blob = new Blob([data], { type }), url = URL.createObjectURL(blob), made = [];
+  try {
+    const m = await probe(kind, url); if (!m || !m.w) return toast('Lethe не змогла прочитати змінений файл'); const f = { nw: m.w, nh: m.h, ct: type, th: null, po: null }; if (m.dur) f.dur = m.dur;
+    if (kind === 'image' && Math.max(m.w, m.h) > 1500 && !/gif|svg/.test(type)) made.push(f.th = await up(await shrink(url, 1000, 'image/webp'), 'image/webp', cur.name + ' mini')); if (m.poster) made.push(f.po = await up(m.poster, 'image/jpeg', cur.name + ' mini')); made.push(f.a = await up(blob, type, cur.name));
+    const now = DESK.get(path); if (!now || o.n !== n) return; f.h = now.w * m.h / m.w; const set = v => { write(path, 'update', v); if (S.board === o.b && S.items.has(o.id)) { Object.assign(S.items.get(o.id), v); drawItem(o.id); later(); selUI(); cover() } };
+    if (!o.old) { o.old = Object.fromEntries(['a', 'th', 'po', 'nw', 'nh', 'ct', 'dur', 'h'].map(k => [k, now[k] ?? null])); if (S.board === o.b) { U.push({ redo: () => o.last && set(o.last), undo: () => set(o.old) }); R.length = 0; hist() } }
+    set(f); o.last = f; for (const a of o.made) DESK.call('remove', a).catch(() => { }); o.made = made.splice(0); toast(`«${cur.name}» оновлено`, 2500);
+  } catch (x) { console.error(x); toast('Не вдалося оновити реф') } finally { URL.revokeObjectURL(url); for (const a of made) DESK.call('remove', a).catch(() => { }) }
+});
 async function pasteNow(px = W / 2, py = H / 2) { // iPad без клавіатури
   let L; try { L = await navigator.clipboard.read() } catch { return toast('Немає доступу до скопійованого. Натисни «Вставити», коли iPad запитає.', 5000) }
   const fs = [], get = async t => { for (const i of L) if (i.types.includes(t)) return (await i.getType(t)).text(); return '' }; for (const i of L) { const t = i.types.find(t => /^(image|video)\//.test(t)); if (t) fs.push(new File([await i.getType(t)], 'Вставлене', { type: t })) }
@@ -921,7 +1010,7 @@ async function desk() {
 async function gone() { if (!S.board) { S.gone = 0; return status() } const L = [...S.items.values()].filter(i => !i.tmp && i.a), m = new Set(await DESK.call('missing', L.map(i => i.a)).catch(() => [])); S.gone = L.filter(i => m.has(i.a)).length; status() }
 function deskStart() {
   setInterval(gone, 4000);
-  document.body.classList.add('desk'); $('#openFolder').hidden = false; $('#openFolder').onclick = () => DESK.call('folder'); $('#zipIn').hidden = false; $('#zipIn').onclick = () => $('#zipFile').click();
+  document.body.classList.add('desk'); $('#nav h1').title = 'Програма Lethe'; $('#nav h1').onclick = e => pop(e.currentTarget, mb('f', 'folder', 'Відкрити папку Lethe') + mb('s', 'move', 'Вибрати іншу папку…'), a => DESK.call(a === 'f' ? 'folder' : 'setup')); $('#openFolder').hidden = false; $('#openFolder').onclick = () => DESK.call('folder'); $('#zipIn').hidden = false; $('#zipIn').onclick = () => $('#zipFile').click();
   $('#zipFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importZip(f) };
   const when = f => { const t = setInterval(() => { if (ready) { clearInterval(t); f() } }, 80) };
   addEventListener('lethe-open', e => when(() => jump(e.detail))); DESK.opened.then(id => id && when(() => jump(id)));
