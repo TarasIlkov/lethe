@@ -129,6 +129,27 @@ const bytes = async id => { const r = await fetch(HOME + '_blob/' + id); if (!r.
 async function share(blob, name) { const f = new File([blob], name, { type: blob.type }); if (navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); return 'ok' } catch (e) { if (e.name === 'AbortError') return 'cancel' } const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return 'ok' }
 const clean = n => String(n || 'Дошка').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').trim().slice(0, 80) || 'Дошка';
 
+/* ---------- посилання на дошку: окремий знімок у Lethe/shared і доступ «усі, хто має посилання» лише до файлів цієї дошки ---------- */
+const VIEW = f => `${HOME}view.html#${f}`, PUB = 'anyoneWithLink', boardOf = (b, c) => [...docs].filter(([p, e]) => e.d !== null && p.startsWith(`boards/${b}/${c}/`)).map(([p, e]) => [p.split('/')[3], e.d]), assetsOf = L => [...new Set(L.flatMap(([, d]) => [d.a, d.th, d.po]).filter(Boolean))];
+const grant = id => call(API + `files/${id}/permissions?fields=id`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"role":"reader","type":"anyone"}' }), revoke = id => call(API + `files/${id}/permissions/${PUB}`, { method: 'DELETE' }).catch(e => { if (e?.status !== 404) throw e });
+const each = async (L, f, say) => { let i = 0, n = 0; await Promise.all(Array.from({ length: 4 }, async () => { while (i < L.length) { await f(L[i++]); say?.(++n, L.length) } })) }, readShare = async f => { if (!f) return null; try { return await (await call(API + `files/${f}?alt=media`)).json() } catch (e) { if (e?.status === 404) return null; throw e } };
+const nice = e => Error(e?.offline ? 'немає інтернету' : e?.auth ? 'увійди в Google ще раз' : e?.message || 'Drive не відповів');
+const kept = b => new Set([...docs].filter(([p, e]) => /^nodes\//.test(p) && e.d?.share && p !== 'nodes/' + b).flatMap(([p]) => assetsOf(boardOf(p.slice(6), 'items'))).map(n => names.get(n)?.id).filter(Boolean));
+async function publish(b, say) {
+  try {
+    await tick(true); const n = docs.get('nodes/' + b)?.d; if (!n) throw Error('дошки ще немає в Drive'); const I = boardOf(b, 'items').filter(([, d]) => d.type !== 'node'), K = boardOf(b, 'ink'), files = {}; let lost = 0; for (const a of assetsOf(I)) { const id = names.get(a)?.id; if (id) files[a] = id; else lost++ }
+    const f0 = n.share?.f || null, old = await readShare(f0), had = new Set(Object.values(old?.files || {})), now = new Set(Object.values(files)); await each([...now].filter(x => !had.has(x)), grant, say);
+    const body = new Blob([JSON.stringify({ app: 'lethe', v: 1, view: b, name: n.name, at: Date.now(), files, docs: { items: Object.fromEntries(I.map(([i, { src, ...d }]) => [i, d])), ink: Object.fromEntries(K) } })], { type: 'application/json' }); let f = old ? f0 : null;
+    if (f) await call(`${UP}/${f}?uploadType=media&fields=id`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body }); else { const d = (await list(`'${root.id}' in parents and mimeType='${DIR}'`, 'id,name')).find(x => x.name === 'shared')?.id || await mkdir('shared', root.id); f = (await upload(b + '.json', d, body, 'application/json')).id; await grant(f) }
+    const k = kept(b); await each([...had].filter(x => !now.has(x) && !k.has(x)), revoke); return { f, lost, view: VIEW(f) };
+  } catch (e) { console.error(e); throw nice(e) }
+}
+async function unpublish(b, say) {
+  try { const f = docs.get('nodes/' + b)?.d?.share?.f; if (!f) return; const old = await readShare(f), k = kept(b); if (old) await call(API + 'files/' + f, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"trashed":true}' }).catch(e => { if (e?.status !== 404) throw e }), await revoke(f); await each(Object.values(old?.files || {}).filter(x => !k.has(x)), revoke, say) } catch (e) { console.error(e); throw nice(e) }
+}
+/* чи відкриває ключ знімок без входу: так само, як це зробить глядач */
+async function tryKey(f, key) { let j; for (let i = 0; i < 4; i++) { let r; try { r = await fetch(API + `files/${f}?fields=id&key=${encodeURIComponent(key)}`, { referrerPolicy: 'strict-origin-when-cross-origin', cache: 'no-store' }) } catch { return 'немає інтернету' } if (r.ok) return ''; j = await r.json().catch(() => null); if (r.status === 400) break; await wait(1500) } return j?.error?.message || 'Google не прийняв ключ' }
+
 /* ---------- запуск ---------- */
 async function pickRoot() {
   const C = await list(`name contains 'Lethe' and mimeType='${DIR}' and 'me' in owners`, 'id,name,parents'), opts = [];
@@ -143,6 +164,7 @@ async function worker() {
 }
 const ios = /iPad|iPhone/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 async function start() {
+  const sh = /^#share-([a-z0-9]{6,40})$/.exec(location.hash)?.[1]; if (sh) { ls.set('share', JSON.stringify({ id: sh, at: Date.now() })); history.replaceState(null, '', HOME) } // програма на комп’ютері просить поділитися дошкою; вхід у Google міг би це загубити
   const back = await backFromGoogle().catch(e => ({ error: 'net' })); auth = back?.ok ? auth : await kv.get('auth'); mute = !!(back?.silent && back.error); await worker(); navigator.storage?.persist?.().catch(() => { });
   if (back?.again) { await login(false); return new Promise(() => { }) }
   if (!cid()) await new Promise(ok => { const b = screen('<h1>Під’єднати Google</h1><p>Встав Client ID, який дав Google Cloud. Він закінчується на apps.googleusercontent.com.</p><input id="gcid" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Client ID"><button class="go">Далі</button>'); b.querySelector('.go').onclick = () => { const v = b.querySelector('#gcid').value.trim(); if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return gerr('Це не схоже на Client ID'); ls.set('cid', v); ok() } });
@@ -163,7 +185,7 @@ const H = {
   all: async () => { await ready; return { docs: [...docs].filter(([, e]) => e.d !== null).map(([p, e]) => [p, e.d]), open: null, pin: false } }, write, put, take: put, copy: async (id, n) => { const f = names.get(id); if (!f?.id) throw Error('Файл ще не докачався'); const to = newName((n || 'ref').replace(/\.\w{2,5}$/, ''), TYPE[id.split('.').pop()]); const r = await (await call(API + `files/${f.id}/copy?fields=id`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: to, parents: [root.files] }) })).json(); names.set(to, { id: r.id, size: f.size }); await saveNames(); return { id: to } },
   remove: async id => { const f = names.get(id); if (!f?.id) return { deleted: false }; await call(API + 'files/' + f.id, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"trashed":true}' }); names.delete(id); await saveNames(); (await caches.open('media')).delete(HOME + '_blob/' + id); return { deleted: true } },
   usage: async () => { let free = null; try { const q = (await (await call(API + 'about?fields=storageQuota(limit,usage)')).json()).storageQuota; if (q?.limit) free = Math.max(0, q.limit - q.usage) } catch { } return { files: names.size, bytes: [...names.values()].reduce((s, f) => s + (f.size || 0), 0), free } },
-  missing: ids => ids.filter(i => !names.has(i)), saveBoard: (n, id) => share(new Blob([JSON.stringify({ app: 'lethe', v: 1, board: id, name: n }, null, 1)], { type: 'application/octet-stream' }), clean(n) + '.lethe'), saveFile: async (n, id) => share(await bytes(id), clean(String(n).replace(/\.\w{2,5}$/, '')) + '.' + id.split('.').pop()), folder: () => { const a = document.createElement('a'); a.href = 'https://drive.google.com/drive/folders/' + root.id; a.target = '_blank'; a.rel = 'noopener'; a.click() }, grab: () => null, pin: () => false
+  missing: ids => ids.filter(i => !names.has(i)), saveBoard: (n, id) => share(new Blob([JSON.stringify({ app: 'lethe', v: 1, board: id, name: n }, null, 1)], { type: 'application/octet-stream' }), clean(n) + '.lethe'), saveFile: async (n, id) => share(await bytes(id), clean(String(n).replace(/\.\w{2,5}$/, '')) + '.' + id.split('.').pop()), folder: () => { const a = document.createElement('a'); a.href = 'https://drive.google.com/drive/folders/' + root.id; a.target = '_blank'; a.rel = 'noopener'; a.click() }, grab: () => null, pin: () => false, share: publish, unshare: unpublish, tryKey
 };
-window.lethe = { web: true, base: HOME, call: async (k, ...a) => { if (!Object.hasOwn(H, k)) throw Error('EPERM'); return H[k](...a) }, on: f => { listeners.push(f) }, drag() { }, pathFor: f => f instanceof File ? f : '' };
+window.lethe = { web: true, base: HOME, want: () => { let w = null; try { w = JSON.parse(ls.get('share')) } catch { } ls.set('share', null); return w && Date.now() - w.at < 6e5 ? w.id : null }, call: async (k, ...a) => { if (!Object.hasOwn(H, k)) throw Error('EPERM'); return H[k](...a) }, on: f => { listeners.push(f) }, drag() { }, pathFor: f => f instanceof File ? f : '' };
 }

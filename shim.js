@@ -20,6 +20,6 @@ const assets = {
 };
 const desktop = { window: { getOptions: async () => { await boot; return { options: {}, applied: { alwaysOnTop: first.pin } } }, setOptions: async o => { await call('onTop', !!o.alwaysOnTop); return { applied: 'now' } } } };
 const downloads = { save: async () => { throw { code: 'unavailable' } } };
-window.claude = { use: async n => { await boot; return { db, assets, desktop: L.web ? null : desktop, downloads, user: { can: async () => true } }[n] || null } };
-window.DESK = { call, web: !!L.web, base: L.base || '/', drag: L.drag, has: db.has, get: p => { const [c, id] = split(p); return col(c).get(id) }, items: function* () { for (const [c, m] of cols) { const b = /^boards\/(.+)\/items$/.exec(c)?.[1]; if (b) for (const [id, d] of m) yield [b, id, d] } }, opened: boot.then(r => r.open) };
+window.claude = { use: async n => { await boot; return { db, assets, desktop: L.web ? null : desktop, downloads, user: { can: async () => !L.view } }[n] || null } };
+window.DESK = { call, get view() { return L.view || null }, src: L.src, want: L.want, web: !!L.web, base: L.base || '/', drag: L.drag, has: db.has, get: p => { const [c, id] = split(p); return col(c).get(id) }, items: function* () { for (const [c, m] of cols) { const b = /^boards\/(.+)\/items$/.exec(c)?.[1]; if (b) for (const [id, d] of m) yield [b, id, d] } }, opened: boot.then(r => r.open) };
 }
