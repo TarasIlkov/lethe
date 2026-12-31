@@ -27,7 +27,7 @@ const I = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.500A2.500 2.500 0 0 0 13.500 4h-7A2.500 2.500 0 0 0 4 6.500v7A2.500 2.500 0 0 0 6.500 16H8"/>',
   image: '<rect x="3" y="4.500" width="18" height="15" rx="2.500"/><circle cx="8.500" cy="10" r="1.500"/><path d="m4 17 5-4 3.500 3 3.500-4 5 5"/>', video: '<rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="M10 9v6l5-3z"/>', audio: '<path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/>', link: '<path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300"/>',
   flip: '<path d="M12 3v18M9 7 3 17h6zM15 7l6 10h-6z"/>', gray: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v17a8.500 8.500 0 0 0 0-17z" fill="currentColor"/>', up: '<path d="M12 19V6M6.500 11 12 5.500l5.500 5.500"/>', down: '<path d="M12 5v13M6.500 13l5.500 5.500 5.500-5.500"/>', move: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h6M13 10.500l2.500 2.500-2.500 2.500"/>',
-  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', edit: '<path d="M4 20l1-4L16.500 4.500l3 3L8 19z"/>', caret: '<path d="m9 6 6 6-6 6"/>', check: '<path d="m5 12.500 4.500 4.500L19 7"/>', hand: '<path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11V5a1.500 1.500 0 0 1 3 0v6-4a1.500 1.500 0 0 1 3 0v7c0 4-2.500 6-5.500 6S7 18.500 5 14.500c-.8-1.700 1.500-2.500 3-.5z"/>'
+  min: '<path d="M5 18h14"/>', zip: '<path d="M5 3h14v18H5zM12 3v3M12 8v2M12 12v2M10.500 16h3v2.500h-3z"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', edit: '<path d="M4 20l1-4L16.500 4.500l3 3L8 19z"/>', caret: '<path d="m9 6 6 6-6 6"/>', check: '<path d="m5 12.500 4.500 4.500L19 7"/>', hand: '<path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11V5a1.500 1.500 0 0 1 3 0v6-4a1.500 1.500 0 0 1 3 0v7c0 4-2.500 6-5.500 6S7 18.500 5 14.500c-.8-1.700 1.500-2.500 3-.5z"/>'
 };
 const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 $$('[data-i]').forEach(b => { b.insertAdjacentHTML('afterbegin', ic(b.dataset.i)); if (b.title) b.setAttribute('aria-label', b.title) });
@@ -330,7 +330,7 @@ function noteLook(d, it) { const s = d.style; s.background = it.bg === 'none' ? 
 function drawItem(id) {
   const it = S.items.get(id); let el = els.get(id);
   if (!it) { el?.remove(); els.delete(id); if (S.sel.delete(id)) selUI(); return }
-  const nd = it.type === 'node' && S.nodes.get(id), sig = nd ? tile(nd) : [it.type, it.a, it.th, it.po, it.lo, it.tmp, it.err, it.path, it.name, it.text, it.url, it.bg, it.fs, it.title, it.tc, it.ff, it.b, it.i, it.al].join('|');
+  const nd = it.type === 'node' && S.nodes.get(id), sig = nd ? tile(nd) : [it.type, it.a, it.th, it.po, it.lo, it.tmp, it.err, it.path, it.win, it.name, it.text, it.url, it.bg, it.fs, it.title, it.tc, it.ff, it.b, it.i, it.al].join('|');
   if (!el) { el = document.createElement('div'); el.dataset.id = id; els.set(id, el); world.append(el) }
   if (el._sig !== sig && !el.querySelector('textarea')) {
     el._sig = sig; el.textContent = '';
@@ -338,16 +338,17 @@ function drawItem(id) {
     else if (it.type === 'image') { if (it.a || it.loc) { const m = new Image(); m.draggable = false; m.alt = it.name || ''; m.decoding = 'async'; m.src = it.loc || src(it.th || it.a); m.onerror = () => { if (it.th && !m._f) { m._f = 1; m.src = src(it.a) } else if (DESK && !it.loc) { m.remove(); el.insertAdjacentHTML('beforeend', '<div class="wait">Ще синхронізується…</div>') } }; el.append(m) } }
     else if (it.type === 'video') { const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'none'; v.onerror = () => { if (!DESK?.view && v.getAttribute('src') && !v._big && it.lo && it.a) { v._big = 1; v.removeAttribute('src'); later() } }; if (it.po) v.poster = src(it.po); el.append(v); el.insertAdjacentHTML('beforeend', `<span class="vm">${mmss(it.dur)}</span>`) }
     else if (it.type === 'audio') { const pk = it.pk || Array(48).fill(.35); el.innerHTML = `<div class="card"><div class="pl" data-act="play">${ic('play')}</div><div class="bd"><div class="nm">${esc(it.name)}</div><div class="wave" data-act="seek">${pk.map(p => `<i style="height:${clamp(+p * 100, 6, 100)}%"></i>`).join('')}</div><small>${mmss(it.dur)}</small></div></div>` }
-    else if (it.type === 'dir') el.innerHTML = `<div class="dirc" title="${esc(it.path || '')}"><svg viewBox="0 0 64 50" aria-hidden="true"><path d="M4 10a5 5 0 0 1 5-5h15l6 7h25a5 5 0 0 1 5 5v5H4z" fill="#c98f2b"/><rect x="4" y="15" width="56" height="32" rx="5" fill="#f2bd52"/></svg><b>${esc(it.name || 'Папка')}</b></div>`;
+    else if (it.type === 'dir' && it.win) dwShell(it, el);
+    else if (it.type === 'dir') el.innerHTML = `<div class="dirc" title="${esc(it.path || '')}"><svg viewBox="0 0 64 52" aria-hidden="true"><path d="M3 11.500Q3 5 9.500 5H20q2.600 0 4.600 1.700l2.900 2.500Q29.300 10.700 31.700 10.700H54.500Q61 10.700 61 17.200V30H3z" fill="url(#dirB)"/><rect x="3" y="15.500" width="58" height="33" rx="6.500" fill="url(#dirF)"/><path d="M4 21.500Q4.300 16 9.500 16H54.500Q59.700 16 60 21.500" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".9"/></svg><b>${esc(it.name || 'Папка')}</b></div>`;
     else if (it.type === 'link') { const ok = /^https?:\/\//.test(it.url); el.innerHTML = `<div class="card lk"><div class="bd"><div class="nm">${esc(it.title || it.url)}</div><small>${esc(host(it.url))}</small></div>${ok ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">Відкрити</a>` : ''}</div>` }
     else if (it.type === 'note') { const d = document.createElement('div'); d.className = 'note'; d.textContent = it.text || ''; noteLook(d, it); el.append(d) }
     if (it.err) { const d = document.createElement('div'); d.className = 'err'; d.innerHTML = '<div></div><u data-act="retry">Повторити</u>'; d.firstChild.textContent = it.err; el.append(d) }
   }
   el.className = `it ${it.flip ? 'flip' : ''} ${it.gray ? 'gray' : ''} ${it.tmp ? 'tmp' : ''} ${it.err ? 'bad' : ''} ${S.sel.has(id) ? 'sel' : ''} ${S.kind && it.type !== S.kind ? 'dim' : ''}`;
-  place(it, el);
+  place(it, el); if (it.type === 'dir' && it.win && el._sub !== (it.sub || []).join('/')) dwLoad(id);
   if (it.type === 'audio') audioMark(id);
 }
-function place(it, el = els.get(it.id)) { const s = el.style; s.transform = `translate(${it.x}px,${it.y}px)`; s.width = it.w + 'px'; s.height = it.h + 'px'; s.zIndex = Math.round(it.z || 0) % 2e9; if (it.type === 'audio' || it.type === 'link') s.fontSize = it.w / 18 + 'px'; if (it.type === 'node') s.fontSize = it.w / 16 + 'px'; if (it.type === 'dir') s.fontSize = it.w / 11 + 'px' }
+function place(it, el = els.get(it.id)) { const s = el.style; s.transform = `translate(${it.x}px,${it.y}px)`; s.width = it.w + 'px'; s.height = it.h + 'px'; s.zIndex = Math.round(it.z || 0) % 2e9; if (it.type === 'audio' || it.type === 'link') s.fontSize = it.w / 18 + 'px'; if (it.type === 'node') s.fontSize = it.w / 16 + 'px'; if (it.type === 'dir') s.fontSize = (it.win ? it.fs || 14 : it.w / 11) + 'px' }
 const topZ = () => Math.max(0, ...[...S.items.values()].map(i => i.z || 0)) + 1;
 
 /* зміни + історія */
@@ -495,7 +496,7 @@ const hit = (x, y) => [...S.items.values()].filter(i => x >= i.x && y >= i.y && 
 /* ============ вказівник: миша, пальці, Pencil ============ */
 const ptr = new Map(); let op = null, space = false, lastTap = {}, mouse = null;
 const xy = e => { const r = stage.getBoundingClientRect(); return { id: e.pointerId, x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType, pr: e.pressure || .5 } };
-function cancelOp() { const o = op; op = null; if (!o) return; if (o.k === 'draw') { if (o.raf) cancelAnimationFrame(o.raf); wipe(); inkSoon() } if (o.old) { o.old.forEach(([i, f]) => { const it = S.items.get(i); if (it) { Object.assign(it, f); place(it) } }); inkSoon() } S.hold.clear(); $('#marq').hidden = true; $$('.drop').forEach(x => x.classList.remove('drop')) }
+function cancelOp() { const o = op; op = null; if (!o) return; if (o.k === 'draw') { if (o.raf) cancelAnimationFrame(o.raf); wipe(); inkSoon() } if (o.old) { o.old.forEach(([i, f]) => { const it = S.items.get(i); if (it) { Object.assign(it, f); place(it) } }); inkSoon() } S.hold.clear(); $('#dghost').hidden = true; o.box?.remove(); $$('.tgt').forEach(x => x.classList.remove('tgt')); $('#marq').hidden = true; $$('.drop').forEach(x => x.classList.remove('drop')) }
 const snapOld = () => [...S.sel].map(i => S.items.get(i)).filter(Boolean).map(i => [i.id, { x: i.x, y: i.y, w: i.w, h: i.h }]);
 stage.addEventListener('touchstart', e => { if (!e.target.closest('a,button,textarea,.ui')) e.preventDefault() }, { passive: false });
 stage.oncontextmenu = e => e.preventDefault();
@@ -510,7 +511,7 @@ const down = e => {
   const p = xy(e); if (p.type === 'touch' && op?.k === 'draw' && op.pen) return; // долоня
   try { stage.setPointerCapture(e.pointerId) } catch { }
   if (p.type === 'pen' && S.finger && !local.get('fingerSet')) { S.finger = false; local.set('finger', false); local.set('fingerSet', 1) }
-  ptr.set(p.id, p);
+  ptr.set(p.id, p); { const d = e.target.closest('.dl'), n = d && DW.has(d.closest('.it').dataset.id) ? d.closest('.it').dataset.id : null; if (DWact !== n) { DWact = n; delete $('#selbar').dataset.k } }
   const T = [...ptr.values()].filter(q => q.type === 'touch');
   if (p.type === 'touch' && T.length >= 2) {
     if (op?.k === 'pinch') { op.n = T.length; if (T.length > 2) return }
@@ -518,12 +519,14 @@ const down = e => {
   }
   if (op) { if (p.type === 'pen') cancelOp(); else return }
   const ds = S.tool === 'brush' || S.tool === 'eraser', w = toW(p.x, p.y);
-  if (e.button > 0 || space || (ds && p.type === 'touch' && !S.finger) || S.ro && !e.target.closest('.it')) { op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, rb: e.button === 2, ctx: e.button === 2 ? e.target.closest('.it')?.dataset.id : null }; stage.classList.add('pan'); return }
+  if (e.button > 0 || space || (ds && p.type === 'touch' && !S.finger) || S.ro && !e.target.closest('.it')) { op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, rb: e.button === 2, ctx: e.button === 2 ? e.target.closest('.it')?.dataset.id : null, de: e.button === 2 ? e.target.closest('.de')?.dataset.n : null, dl: e.button === 2 && !!e.target.closest('.dl') }; stage.classList.add('pan'); return }
   if (ds) return startStroke(p);
   if (S.tool === 'note') { op = { k: 'note', id: p.id }; return }
   const h = e.target.dataset.h; if (h) { const L = [...S.sel].map(i => S.items.get(i)), b = bounds(L); op = { k: 'size', id: p.id, h, b, old: snapOld() }; S.sel.forEach(i => S.hold.add(i)); return }
-  const el = e.target.closest('.it');
-  if (el) { const id = el.dataset.id, was = S.sel.has(id), one = was && S.sel.size === 1, add = e.shiftKey || e.ctrlKey || e.metaKey; if (!was && !add) S.sel.clear(); if (add && was) S.sel.delete(id); else S.sel.add(id); selUI(); op = { k: 'move', id: p.id, it: id, was, one, add, act: e.target.closest('[data-act]'), ex: e.clientX, sx: p.x, sy: p.y, w, old: snapOld(), cy: e.clientY }; return }
+  const el = e.target.closest('.it'), de = el && e.target.closest('.de');
+  if (de && !S.ro && !(p.type === 'touch')) { const id = el.dataset.id; if (!S.sel.has(id) || S.sel.size > 1) { S.sel = new Set([id]); selUI() } op = { k: 'file', id: p.id, it: id, n: de.dataset.n, sx: p.x, sy: p.y, add: e.ctrlKey || e.metaKey, shift: e.shiftKey }; if (!DW.get(id)?.sel.has(op.n)) dwPick(id, op.n, op.add, op.shift), op.new = 1; return }
+  if (el && !S.ro && p.type !== 'touch' && DWact === el.dataset.id && !e.target.closest('[data-dw]')) { const id = DWact, l = el.querySelector('.dl'), s = DW.get(id), keep = e.shiftKey || e.ctrlKey || e.metaKey; if (!S.sel.has(id) || S.sel.size > 1) S.sel = new Set([id]); if (!keep) dwMark(id, []); selUI(); op = { k: 'dmarq', id: p.id, it: id, l, a: dwXY(l, e), keep: [...s.sel] }; return }
+  if (el) { const id = el.dataset.id, was = S.sel.has(id), one = was && S.sel.size === 1, add = e.shiftKey || e.ctrlKey || e.metaKey; if (!was && !add) S.sel.clear(); if (add && was) S.sel.delete(id); else S.sel.add(id); selUI(); op = { k: 'move', id: p.id, it: id, was, one, add, act: e.target.closest('[data-act]'), dw: e.target.closest('[data-dw]'), ex: e.clientX, sx: p.x, sy: p.y, w, old: snapOld(), cy: e.clientY }; return }
   if (p.type === 'touch') op = { k: 'pan', id: p.id, sx: p.x, sy: p.y, cam: { ...S.cam }, tap: 1 }; else { if (!e.shiftKey) { S.sel.clear(); selUI() } op = { k: 'marq', id: p.id, w, keep: [...S.sel] } }
 };
 /* безмежне переміщення, як у Blender: система ховає справжній курсор і віддає лише рух, тож край екрана не заважає. Намальована рука виходить з іншого боку */
@@ -539,6 +542,7 @@ stage.onpointermove = e => {
   const p = xy(e); if (p.type === 'mouse') mouse = p; if (!ptr.has(p.id)) return; ptr.set(p.id, p); if (!op) return; if (op.menu && op.id === p.id) { if (Math.hypot(p.x - op.hx, p.y - op.hy) < 14) return; op.menu = false; $('#pop').hidden = true }
   if (op.k === 'pinch') { const a = ptr.get(op.a), b = ptr.get(op.b); if (!a || !b) return; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; if (!op.mv && Math.abs(d - op.d) < 12 && Math.hypot(mx - op.mx, my - op.my) < 10) return; op.mv = 1; const z = clamp(op.cam.z * d / op.d, .02, 30), k = z / op.cam.z; S.cam = { z, x: mx - (op.mx - op.cam.x) * k, y: my - (op.my - op.cam.y) * k }; return view() }
   if (op.id !== p.id) return;
+  if (op.k === 'file') return dwDrag(e, p); if (op.k === 'dmarq') return dwMarq(e);
   if (op.k === 'draw') { const L = e.getCoalescedEvents?.() || []; (L.length ? L : [e]).forEach(c => { const q = xy(c); addPt(q.x, q.y, q.pr) }); return }
   if (op.k === 'pan') { if (op.far) { const k = far.k; S.cam = { ...S.cam, x: S.cam.x + e.movementX * k, y: S.cam.y + e.movementY * k }; far.x += e.movementX * k; far.y += e.movementY * k; ghost(); return view() } if (!op.mv && Math.hypot(p.x - op.sx, p.y - op.sy) < 4) return; if (!op.mv && p.type === 'mouse') goFar(p); op.mv = 1; if (op.ask) { far.x = p.x; far.y = p.y } S.cam = { ...S.cam, x: op.cam.x + p.x - op.sx, y: op.cam.y + p.y - op.sy }; return view() }
   const w = toW(p.x, p.y);
@@ -550,8 +554,8 @@ stage.onpointermove = e => {
   }
   if (op.k === 'size') {
     const b = op.b, east = op.h[1] === 'e', south = op.h[0] === 's', fx = east ? b.x : b.x + b.w, fy = south ? b.y : b.y + b.h, one = op.old.length === 1 && S.items.get(op.old[0][0]);
-    if (one?.type === 'note') { const W2 = Math.max(60, Math.abs(w.x - fx)), H2 = Math.max(40, Math.abs(w.y - fy)); Object.assign(one, { w: W2, h: H2, x: east ? fx : fx - W2, y: south ? fy : fy - H2 }); place(one) }
-    else { const k = Math.max(.02, Math.max((east ? w.x - fx : fx - w.x) / b.w, (south ? w.y - fy : fy - w.y) / b.h)); for (const [i, o] of op.old) { const it = S.items.get(i); if (!it) continue; Object.assign(it, { x: fx + (o.x - fx) * k, y: fy + (o.y - fy) * k, w: o.w * k, h: o.h * k }); if (it.type === 'note') it._fs = 1; place(it) } }
+    if (one?.type === 'note' || one?.win) { const f = one.win ? one.fs || 14 : 0, W2 = Math.max(60, f * 15, Math.abs(w.x - fx)), H2 = Math.max(40, f * 10, Math.abs(w.y - fy)); Object.assign(one, { w: W2, h: H2, x: east ? fx : fx - W2, y: south ? fy : fy - H2 }); place(one) }
+    else { const k = Math.max(.02, Math.max((east ? w.x - fx : fx - w.x) / b.w, (south ? w.y - fy : fy - w.y) / b.h)); for (const [i, o] of op.old) { const it = S.items.get(i); if (!it) continue; Object.assign(it, { x: fx + (o.x - fx) * k, y: fy + (o.y - fy) * k, w: o.w * k, h: o.h * k }); if (it.type === 'note' || it.win) it._fs = 1; place(it) } }
     selBox(); inkSoon();
   }
   if (op.k === 'marq') { const a = op.w, x = Math.min(a.x, w.x), y = Math.min(a.y, w.y), x2 = Math.max(a.x, w.x), y2 = Math.max(a.y, w.y), m = $('#marq'), c = S.cam; m.hidden = false; Object.assign(m.style, { left: x * c.z + c.x + 'px', top: y * c.z + c.y + 'px', width: (x2 - x) * c.z + 'px', height: (y2 - y) * c.z + 'px' }); S.sel = new Set(op.keep); for (const i of S.items.values()) if (i.x < x2 && i.y < y2 && i.x + i.w > x && i.y + i.h > y && (!S.kind || i.type === S.kind)) S.sel.add(i.id); selUI() }
@@ -569,12 +573,13 @@ stage.onpointerup = stage.onpointercancel = e => {
   if (o.id !== p.id) return; if (e.type === 'pointercancel') return cancelOp();
   if (o.k === 'draw') return endStroke(); op = null; S.hold.clear();
   if (o.k === 'note') return newNote(p.x, p.y);
+  if (o.k === 'file') return dwDrop(o, e, p); if (o.k === 'dmarq') { o.box?.remove(); return selUI() }
   if (o.k === 'marq') { $('#marq').hidden = true; return selUI() }
-  if (o.rb && !o.mv && !S.ro) { const it = S.items.get(o.ctx); if (S.tool !== 'select') setTool('select'); if (!it) S.sel.clear(); else if (!S.sel.has(it.id)) S.sel = new Set([it.id]); selUI(); return ctxMenu([...S.sel], e.clientX, e.clientY, p) }
+  if (o.rb && !o.mv && !S.ro) { const it = S.items.get(o.ctx); if (S.tool !== 'select') setTool('select'); if (!it) S.sel.clear(); else if (!S.sel.has(it.id)) S.sel = new Set([it.id]); selUI(); if (o.dl && DW.has(o.ctx)) return dwMenu(o.ctx, o.de, e.clientX, e.clientY); return ctxMenu([...S.sel], e.clientX, e.clientY, p) }
   if (o.k === 'pan') { if (o.tap && !o.mv) { S.sel.clear(); selUI() } return }
   if (o.k === 'move' && !o.mv) {
     const it = S.items.get(o.it); if (!it) return; if (!o.add && o.was) { S.sel = new Set([o.it]); selUI() }
-    if (it.type === 'node' && !o.add) return enter(o.it); const a = o.act?.dataset.act; if (a === 'play') return toggleAudio(o.it); if (a === 'retry') return retry(o.it);
+    if (it.type === 'node' && !o.add) return enter(o.it); if (o.dw?.isConnected && !o.add) return dwAct(o.it, o.dw.dataset.dw, +o.dw.dataset.i); if (it.win) return; const a = o.act?.dataset.act; if (a === 'play') return toggleAudio(o.it); if (a === 'retry') return retry(o.it);
     if (a === 'seek') { const r = o.act.getBoundingClientRect(); return seekAudio(o.it, (o.ex - r.left) / r.width) }
     if ((S.ro || o.one && p.type !== 'mouse') && !o.add && (it.type === 'image' || it.type === 'video')) { lastTap = {}; return openViewer(o.it) } // пальцем: перший дотик вибирає, другий відкриває
     if (it.type === 'dir' && !o.add && (S.ro || o.one && p.type !== 'mouse')) return openDir(it);
@@ -585,8 +590,11 @@ stage.onpointerup = stage.onpointercancel = e => {
     const r = v => Math.round(v * 100) / 100, L = o.old.filter(([i]) => S.items.has(i)).map(([i, f]) => { const it = S.items.get(i), n = { x: r(it.x), y: r(it.y), w: r(it.w), h: r(it.h) }; if (it._fs) { delete it._fs; n.fs = r((it.fs || 18) * it.w / f.w) } Object.assign(it, f); return [i, n] }); change(L); selUI();
   }
 };
+let zoomT = 0;
 stage.addEventListener('wheel', e => {
   if (e.target.closest('textarea')) return; e.preventDefault(); const p = xy(e), dy = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY, dx = e.deltaMode === 1 ? e.deltaX * 30 : e.deltaX;
+  /* над вікном папки колесо гортає файли; якщо щойно масштабували дошку, масштаб іде далі. Ctrl+колесо масштабує завжди */
+  const dl = !e.ctrlKey && !e.metaKey && e.target.closest('.dl'); if (dl && Date.now() - zoomT > 450 && dl.scrollHeight > dl.clientHeight + 2 && parseFloat(getComputedStyle(dl).fontSize) * S.cam.z > 6) { dl.scrollTop += dy / S.cam.z; return } zoomT = Date.now();
   if (e.ctrlKey || e.metaKey) return zoomAt(p.x, p.y, Math.exp(-clamp(dy, -60, 60) * .01));
   if (!dx && Math.abs(dy) >= 60 && !e.shiftKey) return zoomAt(p.x, p.y, dy < 0 ? 1.18 : 1 / 1.18); S.cam = { ...S.cam, x: S.cam.x - (e.shiftKey ? dy : dx), y: S.cam.y - (e.shiftKey ? 0 : dy) }; view();
 }, { passive: false });
@@ -597,14 +605,15 @@ function selUI() {
   textBar();
   for (const [id, el] of els) el.classList.toggle('sel', S.sel.has(id)); selBox();
   const L = [...S.sel].map(i => S.items.get(i)).filter(Boolean), b = $('#selbar'); b.hidden = !L.length || S.ro || S.tool !== 'select' || op?.k === 'move' && op.mv; if (b.hidden) return;
-  const one = L.length === 1 && L[0], vis = L.some(i => i.type === 'image' || i.type === 'video'), nodes = L.length && L.every(i => i.type === 'node'), k = [L.length, one?.type, vis, nodes].join(); if (b.dataset.k === k) return; b.dataset.k = k;
+  const one = L.length === 1 && L[0], vis = L.some(i => i.type === 'image' || i.type === 'video'), nodes = L.length && L.every(i => i.type === 'node'), FW = dwFiles()?.sel, k = [L.length, one?.type, vis, nodes, one?.win, FW ? 'F' + (FW.size === 1) : ''].join(); if (b.dataset.k === k) return; b.dataset.k = k;
   const B = (a, i, t) => `<button class="ib" data-b="${a}" title="${t}" aria-label="${t}">${ic(i)}</button>`;
-  b.innerHTML = (one && (one.type === 'image' || one.type === 'video') ? B('view', 'full', 'Відкрити на весь екран') : '') + (one?.type === 'note' ? B('edit', 'edit', 'Редагувати') : '') + (vis ? B('flip', 'flip', 'Віддзеркалити') + B('gray', 'gray', 'Чорно-біле') : '') + (L.length > 1 ? B('pack', 'all', 'Розкласти рівно') : '') + (nodes ? '' : B('copy', 'copy', 'Копіювати (Ctrl+C)')) + (nodes && (!one || isF(one.id)) ? '' : B('dup', 'dup', 'Дублювати (Ctrl+D)')) + B('up', 'up', 'На передній план') + B('down', 'down', 'На задній план') + B('to', 'move', nodes ? 'Перемістити в…' : 'На іншу дошку') + (downloads && one?.a ? B('save', 'save', 'Зберегти файл') : '') + B('del', 'trash', 'Видалити');
+  if (FW) { b.innerHTML = B('f-open', 'full', 'Відкрити') + B('f-put', 'image', 'Покласти на дошку') + B('f-copy', 'copy', 'Копіювати файли (Ctrl+C)') + B('f-cut', 'cut', 'Вирізати файли (Ctrl+X)') + B('f-zip', 'zip', 'Створити ZIP-архів') + (FW.size === 1 ? B('f-ren', 'edit', 'Перейменувати (F2)') : '') + B('f-del', 'trash', 'Файли в Кошик комп’ютера (Delete)'); return }
+  b.innerHTML = (one?.type === 'dir' ? B('win', one.win ? 'min' : 'full', one.win ? 'Згорнути в ярлик' : 'Розгорнути на дошці') : '') + (one && (one.type === 'image' || one.type === 'video') ? B('view', 'full', 'Відкрити на весь екран') : '') + (one?.type === 'note' ? B('edit', 'edit', 'Редагувати') : '') + (vis ? B('flip', 'flip', 'Віддзеркалити') + B('gray', 'gray', 'Чорно-біле') : '') + (L.length > 1 ? B('pack', 'all', 'Розкласти рівно') : '') + (nodes ? '' : B('copy', 'copy', 'Копіювати (Ctrl+C)')) + (nodes && (!one || isF(one.id)) ? '' : B('dup', 'dup', 'Дублювати (Ctrl+D)')) + B('up', 'up', 'На передній план') + B('down', 'down', 'На задній план') + B('to', 'move', nodes ? 'Перемістити в…' : 'На іншу дошку') + (downloads && one?.a ? B('save', 'save', 'Зберегти файл') : '') + B('del', 'trash', 'Видалити');
 }
 $('#selbar').onclick = e => { const b = e.target.closest('[data-b]'); if (b) selAct(b.dataset.b, b) };
 function selAct(a, b) {
   const ids = [...S.sel], L = ids.map(i => S.items.get(i)).filter(Boolean), m = L.filter(i => i.type === 'image' || i.type === 'video');
-  if (a === 'view') openViewer(ids[0]); if (a === 'edit') editNote(ids[0]); if (a === 'del') remove(ids); if (a === 'copy') copyItems(L); if (a === 'dup') duplicate(ids); if (a === 'pack') pack(L); if (a === 'save') saveFile(L[0]);
+  if (a.startsWith('f-')) return dwDo(a.slice(2)); if (a === 'win') return dwToggle(ids[0]); if (a === 'view') openViewer(ids[0]); if (a === 'edit') editNote(ids[0]); if (a === 'del') remove(ids); if (a === 'copy') copyItems(L); if (a === 'dup') duplicate(ids); if (a === 'pack') pack(L); if (a === 'save') saveFile(L[0]);
   if (a === 'flip' || a === 'gray') change(m.map(i => [i.id, { [a]: !m[0][a] }]));
   if (a === 'up') { let z = topZ(); change(L.sort((x, y) => (x.z || 0) - (y.z || 0)).map(i => [i.id, { z: z++ }])) }
   if (a === 'down') { let z = Math.min(...[...S.items.values()].map(i => i.z || 0)) - L.length; change(L.map(i => [i.id, { z: z++ }])) }
@@ -735,8 +744,10 @@ function playerUI() { const p = $('#player'); if (!playing.id) return; if (p.hid
 /* ============ перегляд на весь екран ============ */
 const slides = $('#slides'), V = { L: [], i: -1, muted: local.get('muted', false), rate: 1 };
 function openViewer(id) {
-  const it = S.items.get(id); V.L = [...S.items.values()].filter(i => i.type === it.type && (i.a || i.loc)).sort((a, b) => Math.abs(a.y - b.y) > Math.min(a.h, b.h) / 2 ? a.y - b.y : a.x - b.x); V.i = -1; const n = V.L.indexOf(it); if (n < 0) return;
-  $('#viewer').hidden = false; $('#vCtl').hidden = it.type !== 'video'; slides.innerHTML = V.L.map(() => '<div class="sl"></div>').join(''); slides.style.scrollBehavior = 'auto'; slides.scrollLeft = n * slides.clientWidth; show(n); media(); $('#vSave').hidden = !downloads; $('#vClose').focus({ preventScroll: true });
+  const it = S.items.get(id); V.L = [...S.items.values()].filter(i => i.type === it.type && (i.a || i.loc)).sort((a, b) => Math.abs(a.y - b.y) > Math.min(a.h, b.h) / 2 ? a.y - b.y : a.x - b.x); V.i = -1; const n = V.L.indexOf(it); if (n < 0) return; showList(n);
+}
+function showList(n) {
+  const it = V.L[n]; $('#viewer').hidden = false; $('#vCtl').hidden = it.type !== 'video'; slides.innerHTML = V.L.map(() => '<div class="sl"></div>').join(''); slides.style.scrollBehavior = 'auto'; slides.scrollLeft = n * slides.clientWidth; show(n); media(); $('#vSave').hidden = !downloads || !!it.dw; $('#vClose').focus({ preventScroll: true });
 }
 const vid = () => slides.children[V.i]?.querySelector('video');
 function show(n) {
@@ -940,11 +951,113 @@ function status() { const n = uploads.length + upN, P = [...pend.values()].find(
 addEventListener('beforeunload', e => { if (uploads.length + upN || Q.size) e.preventDefault() });
 
 /* ярлик папки з комп’ютера: файли лишаються на місці, на дошці лише шлях */
-function addDirs(list, px = W / 2, py = H / 2) { const o = toW(px, py), k = Math.min(3, .8 / S.cam.z), w = 170 * k, L = list.map((d, i) => ({ id: uid(), type: 'dir', name: d.name, path: d.path, x: o.x - w / 2 + i % 5 * w * 1.1, y: o.y - 70 * k + Math.floor(i / 5) * 160 * k, w, h: 146 * k, z: topZ() + i, at: Date.now() })); act(() => L.forEach(put), () => L.forEach(i => drop(i.id))); setTool('select'); S.sel = new Set(L.map(i => i.id)); selUI(); toast(L.length > 1 ? 'Ярлики папок на дошці' : 'Ярлик на дошці. Подвійний клік відкриває папку', 3500) }
-async function openDir(it) {
+function addDirs(list, px = W / 2, py = H / 2) { const o = toW(px, py), k = 1 / S.cam.z, w = Math.min(660, W * .8) * k, h = Math.min(430, H * .7) * k, L = list.map((d, i) => ({ id: uid(), type: 'dir', win: 1, fs: 14 * k, sub: [], name: d.name, path: d.path, x: o.x - w / 2 + i % 3 * w * 1.04, y: o.y - h / 2 + Math.floor(i / 3) * h * 1.06, w, h, z: topZ() + i, at: Date.now() })); act(() => L.forEach(put), () => L.forEach(i => drop(i.id))); setTool('select'); S.sel = new Set(L.map(i => i.id)); selUI(); toast('Файли лишаються на комп’ютері, на дошці лише вікно папки', 3500) }
+/* ============ вікно папки на дошці ============ */
+const DW = new Map(), MACOS = /Mac/.test(navigator.platform), PICX = /\.(png|jpe?g|jfif|gif|webp|svg|avif|bmp)$/i, VIDX = /\.(mp4|m4v|mov|webm)$/i;
+const dwUrl = (s, n, k = '_dir') => `${DESK.base}${k}/${s.t}/${[...s.sub, n].map(encodeURIComponent).join('/')}`, ext = n => (/\.([^.]{1,5})$/.exec(n) || [])[1] || '';
+const HUE = { psd: '#31a8ff', ai: '#ff9a00', aep: '#9999ff', prproj: '#9999ff', pdf: '#ff5a4f', blend: '#f5792a', c4d: '#4f7dff', hip: '#ff6a2b', hiplc: '#ff6a2b', uproject: '#8a94a6', fbx: '#5ac8a8', obj: '#5ac8a8', abc: '#5ac8a8', usd: '#5ac8a8', mp3: '#ff5fa2', wav: '#ff5fa2', zip: '#c9a94a', rar: '#c9a94a', doc: '#4b8bf4', docx: '#4b8bf4', xls: '#3fb56f', xlsx: '#3fb56f' };
+const DIRSVG = '<svg viewBox="0 0 64 52" aria-hidden="true"><path d="M3 11.500Q3 5 9.500 5H20q2.600 0 4.600 1.700l2.900 2.500Q29.300 10.700 31.700 10.700H54.500Q61 10.700 61 17.200V30H3z" fill="url(#dirB)"/><rect x="3" y="15.500" width="58" height="33" rx="6.500" fill="url(#dirF)"/><path d="M4 21.500Q4.300 16 9.500 16H54.500Q59.700 16 60 21.500" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".9"/></svg>';
+const fileIc = n => { const x = ext(n), c = HUE[x.toLowerCase()] || '#8e8e98'; return `<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M7 2h24l12 12v40a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z" fill="#3a3a3f" stroke="#5a5a61"/><path d="M31 2l12 12H33a2 2 0 0 1-2-2z" fill="#5a5a61"/><rect x="3" y="33" width="40" height="15" fill="${c}"/><text x="23" y="44.500" text-anchor="middle" font-size="${x.length > 4 ? 9 : 11}" font-weight="700" fill="#111">${esc(x.toUpperCase() || '—')}</text></svg>` };
+function dwShell(it, el) { el._sub = null; el.innerHTML = '<div class="dw"><div class="dh"></div><div class="dl"></div></div>'; dwHead(it, el) }
+function dwHead(it, el) {
+  const s = it.sub || [], P = [it.name || 'Папка', ...s], cut = P.length > 4 ? P.length - 3 : 0;
+  el.querySelector('.dh').innerHTML = `<i class="db${s.length ? '' : ' no'}" data-dw="up" title="Назад">${ic('left')}</i><div class="dc">${P.map((n, i) => i && i < cut ? '' : `${i ? `<em>${i === cut && cut ? '… ' : ''}/</em>` : ''}<span${i < P.length - 1 ? ` data-dw="go" data-i="${i}"` : ' class="on"'} title="${esc(n)}">${esc(n)}</span>`).join('')}</div>${DESK && !DESK.web ? `<i class="db" data-dw="os" title="${MACOS ? 'Відкрити у Finder' : 'Відкрити у Провіднику'}">${ic('folder')}</i>` : ''}${S.ro ? '' : `<i class="db" data-dw="min" title="Згорнути в ярлик">${ic('min')}</i>`}`;
+}
+async function dwLoad(id, keep) {
+  const it = S.items.get(id), el = els.get(id); if (!it?.win || !el) return; const sub = it.sub || [], key = sub.join('/'), n = el._n = (el._n || 0) + 1; el._sub = key; dwHead(it, el); const dl = () => el.querySelector('.dl');
+  const say = (t, b = '') => { DW.delete(id); dl().innerHTML = `<div class="dm"><p>${esc(t)}</p>${b}</div>` };
+  if (!DESK || DESK.web) return say(DESK?.view ? 'Ця папка лежить на комп’ютері власника дошки.' : 'Ця папка лежить на комп’ютері. Файли видно в Lethe там.');
+  if (!keep) dl().innerHTML = ''; let r; try { r = await DESK.call('ls', [it.path, ...(it.ps || [])].filter(Boolean), sub) } catch (x) { console.error(x); r = undefined } if (el._n !== n || !el.isConnected) return;
+  if (!r) return say(r === null ? 'Папки на цьому комп’ютері немає: її перенесли, перейменували або диск не підключено.' : 'Не вдалося прочитати папку.', '<u data-dw="find">Показати, де вона</u>');
+  if (r.err === 'gone' && sub.length) { it.sub = sub.slice(0, -1); el._sub = null; return dwLoad(id) } if (r.err) return say('Немає доступу до цієї папки.');
+  const old = DW.get(id), s = { t: r.t, base: r.base, sub, list: r.list, dev: r.dev, sel: new Set(keep && old ? [...old.sel].filter(x => r.list.some(f => f[0] === x)) : []), last: old?.last, v: (old?.v || 0) + 1 }, top = keep ? dl().scrollTop : 0; DW.set(id, s);
+  dl().innerHTML = r.list.length ? r.list.map(([f, d]) => `<div class="de${s.sel.has(f) ? ' on' : ''}" data-n="${esc(f)}" title="${esc(f)}"><div class="dt">${d ? DIRSVG : `${fileIc(f)}<img src="${dwUrl(s, f, '_thumb')}${keep ? '?v=' + s.v : ''}" loading="lazy" decoding="async" draggable="false" alt="">`}${!d && VIDX.test(f) ? `<b class="dv">${ic('play')}</b>` : ''}</div><span>${esc(f)}</span></div>`).join('') + (r.more ? `<div class="dm"><p>і ще ${r.more}. Решту видно у ${MACOS ? 'Finder' : 'Провіднику'}.</p></div>` : '') : '<div class="dm"><p>Папка порожня</p></div>'; dl().scrollTop = top; if (keep) { const p = dwPend.get(id); if (p) { dwPend.delete(id); dwMark(id, p.filter(n => r.list.some(f => f[0] === n))) } selUI() } else if (DWact === id) selUI();
+}
+world.addEventListener('error', e => { if (e.target.closest?.('.dt')) e.target.remove() }, true); world.addEventListener('load', e => { const t = e.target.closest?.('.dt'); if (t) t.classList.add('ok') }, true);
+addEventListener('lethe-dir', e => { for (const [id, s] of DW) if (S.items.has(id) && s.t === e.detail.t && s.sub.join('/') === e.detail.key) dwLoad(id, true) });
+const dwGo = (id, sub) => { if (S.ro) { const it = S.items.get(id); it.sub = sub; drawItem(id) } else patch(id, { sub }) };
+function dwAct(id, a, i) { const it = S.items.get(id), s = it.sub || []; if (a === 'up' && s.length) dwGo(id, s.slice(0, -1)); if (a === 'go') dwGo(id, s.slice(0, i)); if (a === 'min') dwToggle(id); if (a === 'os') { const w = DW.get(id); w ? DESK.call('openIn', w.t, w.sub).catch(() => { }) : openDir(it) } if (a === 'find') openDir(it, true) }
+function dwToggle(id) { const it = S.items.get(id); if (!it) return; const k = it.win ? (it.fs || 14) / 14 : it.w / 170; change([[id, it.win ? { win: 0, w: 170 * k, h: 146 * k, ww: it.w, wh: it.h } : { win: 1, fs: 14 * k, w: it.ww || 660 * k, h: it.wh || 430 * k, z: topZ() }]]); selUI() }
+const dwPend = new Map(); let DWact = null, dwClip = null; // DWact: вікно, у файлах якого зараз працюють
+const dwFiles = () => { const s = DWact && S.sel.size === 1 && S.sel.has(DWact) && DW.get(DWact); return s && s.sel.size ? s : null }, dwAt = () => DWact && S.sel.size === 1 && S.sel.has(DWact) ? DW.get(DWact) : null;
+const dwXY = (l, e) => { const r = l.getBoundingClientRect(), k = r.width / l.offsetWidth || 1; return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k + l.scrollTop } };
+function dwMark(id, names) { const s = DW.get(id); if (!s) return; s.sel = new Set(names); els.get(id)?.querySelectorAll('.de').forEach(x => x.classList.toggle('on', s.sel.has(x.dataset.n))) }
+function dwMarq(e) {
+  const { l, a } = op, r = l.getBoundingClientRect(); if (e.clientY > r.bottom - 14) l.scrollTop += 14; if (e.clientY < r.top + 14) l.scrollTop -= 14; const b = dwXY(l, e); if (!op.mv && Math.hypot(b.x - a.x, b.y - a.y) < 4) return; op.mv = 1; const x = clamp(Math.min(a.x, b.x), 0, l.offsetWidth), y = Math.max(0, Math.min(a.y, b.y)), x2 = clamp(Math.max(a.x, b.x), 0, l.offsetWidth), y2 = Math.min(l.scrollHeight - 2, Math.max(a.y, b.y));
+  if (!op.box) { op.box = document.createElement('div'); op.box.className = 'dmq'; l.append(op.box) } Object.assign(op.box.style, { left: x + 'px', top: y + 'px', width: x2 - x + 'px', height: Math.max(0, y2 - y) + 'px' });
+  dwMark(op.it, [...op.keep, ...[...l.querySelectorAll('.de')].filter(c => c.offsetLeft < x2 && c.offsetLeft + c.offsetWidth > x && c.offsetTop < y2 && c.offsetTop + c.offsetHeight > y).map(c => c.dataset.n)]);
+}
+/* куди в вікні цілить вказівник: підпапка, шлях зверху або сама відкрита папка */
+function dwSub(el, id) { const s = DW.get(id), c = el.closest('.de'), g = el.closest('[data-dw]'), n = c?.dataset.n; if (c && s.list.some(f => f[0] === n && f[1])) return [...s.sub, n]; if (g?.dataset.dw === 'go') return s.sub.slice(0, +g.dataset.i); if (g?.dataset.dw === 'up') return s.sub.slice(0, -1); return s.sub }
+function dwAim(e, src) {
+  const el = document.elementFromPoint(e.clientX, e.clientY), w = el?.closest('.dw'); if (!w) return null; const id = w.closest('.it').dataset.id, d = DW.get(id); if (!d) return { no: 1 }; const s = DW.get(src), c = el.closest('.de'), own = id === src && c && s.sel.has(c.dataset.n), sub = own ? d.sub : dwSub(el, id), copy = e.ctrlKey || e.altKey || e.metaKey ? true : e.shiftKey ? false : d.dev !== s.dev, same = d.t === s.t && sub.join('/') === s.sub.join('/');
+  return same && !copy || own ? { no: 1 } : { t: d.t, sub, mode: copy ? 'copy' : 'move', id, name: sub[sub.length - 1] || S.items.get(id).name, hit: sub === d.sub ? w : c || el.closest('[data-dw]') || w };
+}
+const howMany = n => `${n} ${plural(n, 'елемент', 'елементи', 'елементів')}`;
+/* виконує дію, оновлює всі вікна, кладе в історію Ctrl+Z */
+async function dwRun(p, word, id, hush) {
+  let r; try { r = await p } catch (x) { console.error(x); r = { n: 0, errs: [['', 'не вийшло']] } } if (id && r.names) dwPend.set(id, r.names); for (const k of DW.keys()) if (S.items.has(k)) dwLoad(k, true);
+  if (r.op) { let op1 = r.op; const back = w => async () => { if (!op1) return toast('Це вже не можна повернути'); const o = op1; op1 = null; const q = await DESK.call('fsUndo', o).catch(() => ({ n: 0, errs: [['', 'не вийшло']] })); op1 = q.op || null; for (const k of DW.keys()) if (S.items.has(k)) dwLoad(k, true); toast(q.errs?.length ? dwErr(q) : w, 3000) }; U.push({ undo: back('Скасовано'), redo: back('Повернуто') }); if (U.length > 200) U.shift(); R.length = 0; hist() }
+  $('#toast').classList.remove('on'); if (r.errs?.length) toast(dwErr(r), 7000); else if (r.n && !hush) toast(typeof word === 'function' ? word(r) : `${word}: ${howMany(r.n)}`, 2500); return r;
+}
+const dwErr = r => r.errs.slice(0, 3).map(([n, w]) => (n ? `«${n}»: ` : '') + w).join('. ').replace(/^./, c => c.toUpperCase()) + (r.errs.length > 3 ? ` і ще ${r.errs.length - 3}` : '');
+addEventListener('lethe-job', e => toast(e.detail, 60000));
+async function dwDo(a, id = DWact) {
+  const s = DW.get(id), it = S.items.get(id); if (!s || !it || S.ro) return; const N = [...s.sel], P = N.map(n => [...s.sub, n]), what = N.length === 1 ? `«${N[0]}»` : howMany(N.length);
+  if (a === 'all') return dwMark(id, s.list.map(f => f[0])), selUI(); if (a === 'paste') return dwPasteIn(id);
+  if (a === 'new') { const n = await ask({ title: 'Нова папка', value: 'Нова папка', ok: 'Створити' }); return n ? dwRun(DESK.call('fsMkdir', s.t, s.sub, n), 'Папку створено', id, true) : 0 }
+  if (!N.length) return; if (a === 'open') return dwOpen(id, N[0]); if (a === 'put') return dwPut(s, N, (it.x + it.w) * S.cam.z + S.cam.x + 180, (it.y + it.h / 2) * S.cam.z + S.cam.y);
+  if (a === 'copy' || a === 'cut') { S.clip = null; const text = N.map(n => [s.base.replace(/[\\/]$/, ''), ...s.sub, n].join(/\\/.test(s.base) ? '\\' : '/')).join('\n'); dwClip = { t: s.t, sub: s.sub, base: s.base, list: s.list, names: N, cut: a === 'cut', text }; await navigator.clipboard.writeText(text).catch(() => { }); els.get(id)?.querySelectorAll('.de').forEach(x => x.classList.toggle('cut', a === 'cut' && s.sel.has(x.dataset.n))); return toast(`${a === 'cut' ? 'Вирізано' : 'Скопійовано'}: ${what}. Відкрий іншу папку й натисни Ctrl+V`, 3000) }
+  if (a === 'dup') return dwRun(DESK.call('fsGo', s.t, P, s.t, s.sub, 'copy'), 'Скопійовано', id);
+  if (a === 'zip') { const n = await ask({ title: 'Назва архіву', value: N.length === 1 ? N[0].replace(/\.[^.]{1,5}$/, '') : s.sub[s.sub.length - 1] || it.name || 'Архів', ok: 'Створити ZIP' }); return n ? dwRun(DESK.call('fsZip', s.t, s.sub, N, n), r => `Архів «${r.names[0]}» готовий`, id) : 0 }
+  if (a === 'unzip') return dwRun(DESK.call('fsUnzip', s.t, s.sub, N[0]), r => `Розпаковано в «${r.names[0]}»`, id);
+  if (a === 'ren') { const dir = s.list.find(f => f[0] === N[0])?.[1], x = dir ? '' : ext(N[0]), n = await ask({ title: 'Нова назва', value: x ? N[0].slice(0, -x.length - 1) : N[0], ok: 'Перейменувати' }); return n ? dwRun(DESK.call('fsRename', s.t, P[0], x && ext(n).toLowerCase() !== x.toLowerCase() ? n + '.' + x : n), '', id, true) : 0 }
+  if (a === 'del') { if (!await ask({ title: `Видалити ${what} з комп’ютера?`, text: `${N.length === 1 ? 'Це справжній файл чи папка на диску. Піде' : 'Це справжні файли на диску. Підуть'} в Кошик комп’ютера, звідти можна повернути.`, ok: 'У Кошик' })) return; return dwRun(DESK.call('fsTrash', s.t, P), 'У Кошику') }
+}
+function dwPasteIn(id) { const s = DW.get(id), c = dwClip; if (!s) return; if (!c) return toast('Спершу скопіюй або виріж файли'); if (c.cut) dwClip = null; dwRun(DESK.call('fsGo', c.t, c.names.map(n => [...c.sub, n]), s.t, s.sub, c.cut ? 'move' : 'copy'), c.cut ? 'Переміщено' : 'Скопійовано', id) }
+/* Ctrl+V: файли, скопійовані у вікні Lethe або у Провіднику */
+function dwPaste(d, text) {
+  const s = dwAt(), norm = t => t.replace(/\r/g, '').trim(), mine = dwClip && norm(text) === norm(dwClip.text), P = DESK && !DESK.web ? [...d.files].map(f => DESK.pathFor(f)).filter(Boolean) : [];
+  if (s) { if (mine) { dwPasteIn(DWact); return true } if (P.length) { dwRun(DESK.call('fsIn', P, s.t, s.sub), 'Скопійовано', DWact); return true } return false } if (mine) { const p = mouse || { x: W / 2, y: H / 2 }; dwPut(dwClip, dwClip.names, p.x, p.y); return true } return false;
+}
+function dwKey(e, c, m) {
+  const s = dwAt(); if (!s || e.altKey || e.repeat && c !== 'KeyA') return false; const go = a => { e.preventDefault(); dwDo(a); return true };
+  if (m && !e.shiftKey) { if (c === 'KeyA') return go('all'); if (s.sel.size) { const a = { KeyC: 'copy', KeyX: 'cut', KeyD: 'dup' }[c]; if (a) return go(a) } return false } if (m || e.shiftKey) return false;
+  if (c === 'Delete' || c === 'Backspace') { if (s.sel.size) return go('del'); toast('Щоб прибрати вікно з дошки, клікни по його верхній смузі й натисни Delete', 3500); return true } if (!s.sel.size) return false;
+  if (c === 'F2' && s.sel.size === 1) return go('ren'); if (c === 'Enter') return go('open'); if (c === 'Escape') { dwMark(DWact, []); selUI(); return true } return false;
+}
+function dwPick(id, n, add, shift) { const s = DW.get(id); if (!s) return; setTimeout(selUI); const N = s.list.map(f => f[0]); if (shift && s.last) { const a = N.indexOf(s.last), b = N.indexOf(n); s.sel = new Set(N.slice(Math.min(a, b), Math.max(a, b) + 1)) } else if (add) { s.sel.has(n) ? s.sel.delete(n) : s.sel.add(n); s.last = n } else { s.sel = new Set([n]); s.last = n } els.get(id)?.querySelectorAll('.de').forEach(x => x.classList.toggle('on', s.sel.has(x.dataset.n))) }
+function dwOpen(id, n) {
+  const s = DW.get(id), f = s?.list.find(x => x[0] === n); if (!f) return; if (f[1]) return dwGo(id, [...s.sub, n]);
+  const type = PICX.test(n) ? 'image' : VIDX.test(n) ? 'video' : ''; if (!type) return DESK.call('openIn', s.t, [...s.sub, n]).then(ok => { if (!ok) toast('Немає програми, яка відкриває цей файл') }, () => { });
+  V.L = s.list.filter(x => !x[1] && (type === 'image' ? PICX : VIDX).test(x[0])).map(x => ({ id: 'dw-' + x[0], dw: 1, type, name: x[0], loc: dwUrl(s, x[0]) })); V.i = -1; showList(V.L.findIndex(x => x.name === n));
+}
+function dwDrag(e, p) {
+  if (!op.mv && Math.hypot(p.x - op.sx, p.y - op.sy) < 5) return; const s = DW.get(op.it), g = $('#dghost'); if (!s) return; if (!op.mv) { op.mv = 1; $('#selbar').hidden = true; const src0 = [...els.get(op.it).querySelectorAll('.de')].find(x => x.dataset.n === op.n); g.innerHTML = (src0?.querySelector('.dt').innerHTML || '') + `<span></span>` }
+  if (p.type === 'mouse' && (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight)) { const L = [...s.sel].map(n => [...s.sub, n]); g.hidden = true; op = null; ptr.clear(); selUI(); return DESK.dragDir(s.t, L) }
+  g.hidden = false; g.style.transform = `translate(${p.x + 10}px,${p.y + 10}px)`; $$('.tgt').forEach(x => x.classList.remove('tgt')); const t = dwAim(e, op.it); t?.hit?.classList.add('tgt');
+  g.lastChild.textContent = (t ? t.no ? '' : `${t.mode === 'copy' ? 'Копіювати' : 'Перемістити'} в «${t.name}»` : 'На дошку') || (s.sel.size > 1 ? howMany(s.sel.size) : op.n);
+}
+async function dwDrop(o, e, p) {
+  $('#dghost').hidden = true; if (o.mv) { delete $('#selbar').dataset.k; const hit = document.elementFromPoint(e.clientX, e.clientY); setTimeout(selUI); o.hit = hit } const s = DW.get(o.it); if (!s) return;
+  if (!o.mv) { if (!o.new && !o.shift) dwPick(o.it, o.n, o.add); const k = o.it + '/' + o.n; if (!o.add && !o.shift && lastTap.id === k && Date.now() - lastTap.t < 420) { lastTap = {}; return dwOpen(o.it, o.n) } lastTap = { id: k, t: Date.now() }; return }
+  $$('.tgt').forEach(x => x.classList.remove('tgt')); const t = o.hit; if (!t || !stage.contains(t) || t.closest('.ui')) return; const to = dwAim(e, o.it); if (to?.no) return;
+  if (to) return dwRun(DESK.call('fsGo', s.t, [...s.sel].map(n => [...s.sub, n]), to.t, to.sub, to.mode), to.mode === 'copy' ? 'Скопійовано' : 'Переміщено'); dwPut(s, [...s.sel], p.x, p.y);
+}
+/* файл із вікна на дошку: тут він уже стає рефом і копіюється в Lethe; підпапка лягає окремим вікном */
+async function dwPut(s, names, x, y) {
+  const D = [], F = []; let bad = 0; for (const n of names) { const f = s.list.find(q => q[0] === n); if (!f) continue; if (f[1]) { D.push({ name: n, path: await DESK.call('dirPath', s.t, [...s.sub, n]) }); continue } if (!kindOf({ name: n, type: '' }) && !/\.(ai|pdf|pur)$/i.test(n)) { bad++; continue } if (F.length >= 100) continue; try { const b = await (await fetch(dwUrl(s, n))).blob(), g = new File([b], n, { type: /octet/.test(b.type) ? '' : b.type }); g._dir = [s.t, [...s.sub, n]]; F.push(g) } catch { bad++ } }
+  if (D.length) addDirs(D, x, y); if (F.length) addFiles(F, x, y); else if (bad && !D.length) toast('Такі файли на дошку не кладуться. Подвійний клік відкриє файл у його програмі.', 4500);
+}
+function dwMenu(id, n, x, y) {
+  const s = DW.get(id), f = n && s.list.find(q => q[0] === n); if (n && !s.sel.has(n)) dwPick(id, n); if (!n) dwMark(id, []); selUI(); const at = { cur: true, getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 }) }, k = s.sel.size, where = MACOS ? 'Finder' : 'Провіднику', paste = dwClip ? mb('paste', 'paste', `Вставити: ${howMany(dwClip.names.length)}`) : '';
+  if (!f) return pop(at, paste + mb('new', 'folderPlus', 'Нова папка…') + mb('all', 'all', 'Вибрати все') + '<hr>' + mb('os', 'folder', `Відкрити у ${where}`) + mb('min', 'min', 'Згорнути в ярлик') + mb('off', 'close', 'Прибрати вікно з дошки'), a => { if (a === 'os') return dwAct(id, 'os'); if (a === 'min') return dwToggle(id); if (a === 'off') return remove([id]); dwDo(a, id) });
+  pop(at, mb('open', 'full', 'Відкрити') + mb('put', 'image', k > 1 ? `Покласти на дошку: ${k}` : 'Покласти на дошку') + '<hr>' + mb('copy', 'copy', 'Копіювати') + mb('cut', 'cut', 'Вирізати') + paste + (k === 1 ? mb('ren', 'edit', 'Перейменувати…') : '') + '<hr>' + mb('zip', 'zip', 'Створити ZIP-архів…') + (k === 1 && !f[1] && /\.zip$/i.test(n) ? mb('unzip', 'folder', 'Розпакувати') : '') + mb('show', 'folder', `Показати у ${where}`) + '<hr>' + mb('del', 'trash', 'У Кошик комп’ютера…', 'red'), a => a === 'show' ? DESK.call('openIn', s.t, [...s.sub, n], true).catch(() => { }) : dwDo(a, id));
+}
+async function openDir(it, find) {
   if (!DESK || DESK.view) return; if (DESK.web) return toast('Ця папка лежить на комп’ютері. Відкрий її в Lethe там.'); const all = [it.path, ...(it.ps || [])].filter(Boolean);
-  if (await DESK.call('openDir', all).catch(() => false)) return; if (!await ask({ title: `Папки «${it.name}» тут немає`, text: 'Її перенесли, перейменували або вона на іншому комп’ютері. Покажи, де вона зараз, і ярлик це запам’ятає.', ok: 'Вибрати папку' })) return;
-  const p = await DESK.call('pickDir').catch(() => null); if (!p || !S.items.has(it.id)) return; patch(it.id, { ps: [...new Set([p, ...(it.ps || [])])].slice(0, 8) }); DESK.call('openDir', [p]).catch(() => { });
+  if (!find && await DESK.call('openDir', all).catch(() => false)) return; if (!find && !await ask({ title: `Папки «${it.name}» тут немає`, text: 'Її перенесли, перейменували або вона на іншому комп’ютері. Покажи, де вона зараз, і ярлик це запам’ятає.', ok: 'Вибрати папку' })) return;
+  const p = await DESK.call('pickDir').catch(() => null); if (!p || !S.items.has(it.id)) return; patch(it.id, { ps: [...new Set([p, ...(it.ps || [])])].slice(0, 8) }); if (it.win) return dwLoad(it.id); DESK.call('openDir', [p]).catch(() => { });
 }
 function addLink(url, title, px = W / 2, py = H / 2) { const o = toW(px, py), k = Math.min(3, .8 / S.cam.z), it = { id: uid(), type: 'link', url, title: (title || '').slice(0, 200) || decodeURIComponent(url.replace(/^https?:\/\/(www\.)?/, '').split('?')[0]).slice(0, 120), x: o.x - 170 * k, y: o.y - 45 * k, w: 340 * k, h: 92 * k, z: topZ() }; act(() => put(it), () => drop(it.id)); toast(isPin(url) && DESK?.web ? 'Посилання на пін додано. Комп’ютер замінить його на відео чи картинку, щойно там буде відкрита Lethe.' : /instagram|pinterest|pin\.it|tiktok|youtu|vimeo|x\.com|twitter/.test(host(url)) ? `${host(url)} віддав лише посилання. Щоб ролик грав тут, збережи його файлом і кинь на дошку.` : 'Додано посилання', 7000) }
 async function entries(items) { const out = [], walk = async e => { if (e.isFile) out.push(await new Promise((r, j) => e.file(r, j))); else if (e.isDirectory) { const rd = e.createReader(); for (let L; (L = await new Promise((r, j) => rd.readEntries(r, j))).length;) for (const x of L) await walk(x) } }; for (const e of items) await walk(e).catch(() => { }); return out }
@@ -961,6 +1074,7 @@ addEventListener('drop', async e => {
   if (!S.board && !nd && fs.length && fs.every(isPur)) return importPur(fs); if (!S.board && !nd && fs.length && fs.every(isPdf)) { for (const f of fs) { if (S.board) { go('home', S.nodes.get(S.board)?.parent || null); await wait(300) } await importPdf(f) } return }
   if (nd && nd.dataset.n !== S.board) { go('board', nd.dataset.n); await wait(400) } if (!S.board) return toast('Спершу відкрий дошку, а тоді кидай на неї файли');
   const r = stage.getBoundingClientRect(), ins = !nd, x = ins ? clamp(e.clientX - r.left, 0, W) : W / 2, y = ins ? clamp(e.clientY - r.top, 0, H) : H / 2;
+  if (desk && !S.ro) { const w = e.target.closest?.('.dw')?.closest('.it').dataset.id, P = w && DW.has(w) ? [...plain.map(f => DESK.pathFor(f)), ...dirF.map(d => d.path)].filter(Boolean) : []; if (P.length) return void dwRun(DESK.call('fsIn', [...new Set(P)], DW.get(w).t, dwSub(e.target, w)), 'Скопійовано') }
   if (dirF.length) { if (S.ro) return; for (let i = 0; i < 40 && !loaded; i++) await wait(100); addDirs(dirF, x, y); if (!fs.length) return; return addFiles(fs, x, y) }
   take({ fs, any: plain.length, html, text, uri }, x, y);
 });
@@ -973,7 +1087,7 @@ function take({ fs, any, html, text, uri }, x, y) {
   if (DESK && uri) { const alt = img?.alt || '', L = [img?.src, uri].filter(u => u && isUrl(u)); toast('Дістаю картинку…', 20000); (async () => { for (const u of L) { const g = await DESK.call('grab', u).catch(() => null); if (g) { $('#toast').classList.remove('on'); return addFiles([new File([g.data], (alt || g.name).slice(0, 80), { type: g.type })], x, y, uri) } } addLink(uri, alt || doc?.querySelector('a')?.textContent.trim(), x, y) })(); return }
   if (uri) return addLink(uri, img?.alt || doc?.querySelector('a')?.textContent.trim(), x, y); if (text) newNote(x, y, text);
 }
-addEventListener('paste', e => { if (e.target.matches?.('input,textarea') || !S.board || !$('#viewer').hidden) return; e.preventDefault(); const d = e.clipboardData, text = d.getData('text/plain').trim(), p = mouse || { x: W / 2, y: H / 2 }; const own = S.clip, T = { fs: [...d.files].filter(f => kindOf(f) || isPdf(f) || isAi(f)), any: d.files.length, html: d.getData('text/html'), text, uri: isUrl(text) ? text : '' }; if (own?.sig && DESK && !DESK.web) DESK.call('sig').catch(() => null).then(s => s === own.sig ? pasteClip(p.x, p.y) : take(T, p.x, p.y)); else take(T, p.x, p.y) });
+addEventListener('paste', e => { if (e.target.matches?.('input,textarea') || !S.board || !$('#viewer').hidden) return; e.preventDefault(); const d = e.clipboardData, text = d.getData('text/plain').trim(); if (dwPaste(d, text)) return; const p = mouse || { x: W / 2, y: H / 2 }; const own = S.clip, T = { fs: [...d.files].filter(f => kindOf(f) || isPdf(f) || isAi(f)), any: d.files.length, html: d.getData('text/html'), text, uri: isUrl(text) ? text : '' }; if (own?.sig && DESK && !DESK.web) DESK.call('sig').catch(() => null).then(s => s === own.sig ? pasteClip(p.x, p.y) : take(T, p.x, p.y)); else take(T, p.x, p.y) });
 /* вибір файлів: kind звужує список, at кладе їх туди, де натиснули */
 let fileAt = null; const ANY = $('#file').accept;
 function pickFiles(kind = '', at = null) { const f = $('#file'); fileAt = at; f.accept = kind ? kind + '/*' + (kind === 'video' ? ',.mov,.mkv' : '') : ANY; f.click() }
@@ -1013,7 +1127,7 @@ async function askLink(x = W / 2, y = H / 2) { const u = await ask({ title: 'П�
 function toClip(ids, cut) {
   if (ids.length && ids.every(isCard)) return toast(cut ? 'Щоб перенести дошку, перетягни її на папку' : 'Щоб скопіювати дошку, натисни Ctrl+D', 3500); ids = ids.filter(i => !isCard(i));
   const L = ids.map(i => S.items.get(i)).filter(i => i && !i.tmp); if (!L.length) return toast('Зачекай, поки реф завантажиться'); const set = new Set(L.map(i => i.id));
-  S.clip = { L: L.map(i => ({ ...bare(i), id: i.id })), ink: [...S.ink.values()].flatMap(c => c.s).filter(s => set.has(s.a)).map(s => ({ ...s })), board: S.board, cut, old: false }; const n = `${L.length} ${plural(L.length, 'реф', 'рефи', 'рефів')}`;
+  dwClip = null; S.clip = { L: L.map(i => ({ ...bare(i), id: i.id })), ink: [...S.ink.values()].flatMap(c => c.s).filter(s => set.has(s.a)).map(s => ({ ...s })), board: S.board, cut, old: false }; const n = `${L.length} ${plural(L.length, 'реф', 'рефи', 'рефів')}`;
   const sys = L.some(i => i.type !== 'audio') ? copyItems(L) : Promise.resolve(); if (cut) remove([...set]); const clip = S.clip; sys.catch(() => { }).finally(async () => { if (DESK && !DESK.web) clip.sig = await DESK.call('sig').catch(() => null); toast(`${cut ? 'Вирізано' : 'Скопійовано'}: ${n}`, 1800) });
 }
 const stale = () => { if (S.clip) S.clip.old = true }; addEventListener('blur', stale); document.addEventListener('visibilitychange', () => document.hidden && stale()); // в іншій програмі могли скопіювати щось новіше
@@ -1040,13 +1154,13 @@ function ctxMenu(ids, ex, ey, p) {
   const L = ids.map(i => S.items.get(i)).filter(Boolean), one = L.length === 1 ? L[0] : null, m = L.filter(i => i.type === 'image' || i.type === 'video'), av = one && m.length, c = S.clip, own = c && !c.old, app = DESK && !DESK.web, sc = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+', K = (a, i, t, k, cl) => mb(a, i, t, cl).replace('</button>', k ? `<kbd>${sc}${k}</kbd></button>` : '</button>');
   const paste = own || !c || app ? K('paste', 'paste', own && c.L.length > 1 ? `Вставити (${c.L.length})` : 'Вставити', 'V') : K('paste', 'paste', 'Вставити', 'V') + mb('own', 'paste', `Вставити з Lethe (${c.L.length})`);
   const h = L.length
-    ? (one?.type === 'note' ? mb('edit', 'edit', 'Редагувати текст') : '') + (one?.type === 'link' ? mb('open', 'link', 'Відкрити посилання') : '') + (one?.type === 'dir' && app ? mb('dir', 'folder', 'Відкрити папку') : '') + (av ? mb('view', 'full', 'Відкрити на весь екран') + (app && one.a ? mb('ext', 'edit', 'Редагувати в іншій програмі…') : '') : '') + (m.length ? mb('flip', 'flip', 'Віддзеркалити') + mb('gray', 'gray', m[0].gray ? 'Повернути колір' : 'Зробити чорно-білим') : '') + (L.length > 1 ? mb('pack', 'all', 'Розкласти рівно') : '')
+    ? (one?.type === 'note' ? mb('edit', 'edit', 'Редагувати текст') : '') + (one?.type === 'link' ? mb('open', 'link', 'Відкрити посилання') : '') + (one?.type === 'dir' && app ? mb('dir', 'folder', MACOS ? 'Відкрити у Finder' : 'Відкрити у Провіднику') : '') + (one?.type === 'dir' ? mb('win', one.win ? 'min' : 'full', one.win ? 'Згорнути в ярлик' : 'Розгорнути на дошці') : '') + (av ? mb('view', 'full', 'Відкрити на весь екран') + (app && one.a ? mb('ext', 'edit', 'Редагувати в іншій програмі…') : '') : '') + (m.length ? mb('flip', 'flip', 'Віддзеркалити') + mb('gray', 'gray', m[0].gray ? 'Повернути колір' : 'Зробити чорно-білим') : '') + (L.length > 1 ? mb('pack', 'all', 'Розкласти рівно') : '')
       + (one?.type === 'audio' ? '' : '<hr>') + K('cut', 'cut', 'Вирізати', 'X') + K('copy', 'copy', 'Копіювати', 'C') + paste + K('dup', 'dup', 'Дублювати', 'D') + '<hr>' + mb('up', 'up', 'На передній план') + mb('down', 'down', 'На задній план') + mb('to', 'move', 'На іншу дошку…') + (downloads && one?.a ? mb('save', 'save', 'Зберегти файл…') : '') + '<hr>' + mb('del', 'trash', 'Видалити', 'red')
     : (isF(S.board) ? mb('nb', 'board', 'Нова дошка…') + mb('nf', 'folder', 'Нова папка…') + '<hr>' : '') + mb('img', 'image', 'Додати картинку…') + mb('vid', 'video', 'Додати відео…') + mb('any', 'plus', 'Додати інший файл…') + mb('note', 'note', 'Додати нотатку') + mb('link', 'link', 'Додати посилання…') + '<hr>' + paste + (S.items.size ? '<hr>' + K('all', 'board', 'Вибрати все', 'A') + mb('fit', 'full', isF(S.board) ? 'Показати всю папку' : 'Показати всю дошку') : '');
   const at = { cur: true, getBoundingClientRect: () => ({ left: ex, right: ex, top: ey, bottom: ey, width: 0, height: 0 }) }; if (L.length && L.every(i => i.type === 'node')) return cardMenu(at, ids);
   pop(at, h, a => {
     if (a === 'cut' || a === 'copy') return toClip(ids, a === 'cut'); if (a === 'own') return pasteClip(p.x, p.y); if (a === 'paste') { if (own) return pasteClip(p.x, p.y); if (!app) return pasteNow(p.x, p.y); mouse = p; document.activeElement?.blur?.(); return DESK.call('paste') }
-    if (a === 'dir') return openDir(one); if (a === 'nb' || a === 'nf') return create(a === 'nb' ? 'board' : 'folder', S.board, toW(p.x, p.y)); if (a === 'img') return pickFiles('image', p); if (a === 'vid') return pickFiles('video', p); if (a === 'any') return pickFiles('', p); if (a === 'note') return newNote(p.x, p.y); if (a === 'link') return askLink(p.x, p.y); if (a === 'open') return window.open(one.url, '_blank', 'noopener');
+    if (a === 'dir') return openDir(one); if (a === 'win') return dwToggle(one.id); if (a === 'nb' || a === 'nf') return create(a === 'nb' ? 'board' : 'folder', S.board, toW(p.x, p.y)); if (a === 'img') return pickFiles('image', p); if (a === 'vid') return pickFiles('video', p); if (a === 'any') return pickFiles('', p); if (a === 'note') return newNote(p.x, p.y); if (a === 'link') return askLink(p.x, p.y); if (a === 'open') return window.open(one.url, '_blank', 'noopener');
     if (a === 'all') { S.sel = new Set([...S.items.keys()]); return selUI() } if (a === 'fit') return fit([...S.items.values()]); if (a === 'ext') return editOut(one); selAct(a, at);
   });
 }
@@ -1083,6 +1197,7 @@ addEventListener('keydown', e => {
   if (!$('#modal').hidden) { if (e.key === 'Escape') askDone?.(null); return } const c = codeOf(e), m = e.ctrlKey || e.metaKey, file = m && e.shiftKey && !e.altKey && (c === 'KeyS' || c === 'KeyC') && S.board && !S.ro; if (file) commitNote(); if (!file && e.target.matches('input:not([type=range]),textarea')) { if (e.key === 'Escape') e.target.blur(); return }
   if (m && e.shiftKey && !e.altKey && c === 'KeyC' && S.board && !S.ro) { e.preventDefault(); if (!e.repeat && !filing) { filing = true; boardFile(S.board).finally(() => filing = false) } return }
   if (m && e.shiftKey && !e.altKey && c === 'KeyS' && S.board && !S.ro) { e.preventDefault(); if (!e.repeat) boardCopy(S.board); return }
+  if ($('#viewer').hidden && S.board && !S.ro && dwKey(e, c, m)) return;
   if (m && c === 'KeyC' && !e.shiftKey && !e.altKey) { const L = $('#viewer').hidden ? [...S.sel].map(i => S.items.get(i)) : [V.L[V.i]]; if (S.board && L.length) { e.preventDefault(); if (e.repeat) return; $('#viewer').hidden && !S.ro ? toClip([...S.sel]) : copyItems(L) } else if (S.board && DESK && !S.ro && !String(getSelection())) { e.preventDefault(); if (!e.repeat) copyPath(S.board) } return }
   if (!$('#viewer').hidden) { const f = { Escape: closeViewer, ArrowLeft: () => vgo(-1), ArrowRight: () => vgo(1), Space: vToggle, Comma: () => vStep(-1), Period: () => vStep(1), KeyM: vMute }[c]; if (f) { e.preventDefault(); f() } return }
   if (!S.board) return; if (c === 'Space' && !e.target.closest('button')) { space = true; stage.classList.add('pan'); e.preventDefault(); return } if (c === 'KeyF' && !m) return fit(S.sel.size ? [...S.sel].map(i => S.items.get(i)) : undefined); if (S.ro) return;
